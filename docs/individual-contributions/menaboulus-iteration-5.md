@@ -20,7 +20,7 @@ Issue [#152](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/issue
 
 ## Pull Requests
 
-Pending.
+- [PR #157](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/157) (author), review requested from ham340i.
 
 ## Commits
 
@@ -46,4 +46,4 @@ My own design, changes and verification: to be completed by menaboulus.
 
 ## Evidence Links
 
-[ADR-0007](../architecture/decisions/ADR-0007-persistent-schedules.md), [verification record](../testing/issue-152-schedules.md), pull request pending.
+[ADR-0007](../architecture/decisions/ADR-0007-persistent-schedules.md), [verification record](../testing/issue-152-schedules.md), [PR #157](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/157).
