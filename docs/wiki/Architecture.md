@@ -5,6 +5,8 @@ This page describes the system as implemented at Release 1.
 The Release 2 [column quality rules design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/column-quality-rules.md)
 extends run evidence with per-rule counts and bounded failing row positions.
 The executor emits the results and the run recorder persists them in SQLite.
+The [run quality report](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/run-quality-report.md)
+serves the stored outcomes to the monitor for the selected workspace and run.
 
 ## Guiding rule
 

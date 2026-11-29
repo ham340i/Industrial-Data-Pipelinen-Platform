@@ -39,6 +39,8 @@ Each directory contains README, demo, retrospective and testing evidence templat
 
 - Iteration 6 column quality rules [design](../architecture/column-quality-rules.md)
   and [contribution record](../individual-contributions/Al-Yousef-iteration-6.md).
+- Iteration 7 run quality report [design](../architecture/run-quality-report.md)
+  and [contribution record](../individual-contributions/Al-Yousef-iteration-7.md).
 
 ## Completion tags
 

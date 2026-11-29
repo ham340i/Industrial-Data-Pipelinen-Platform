@@ -6,9 +6,17 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import Select, func, select
+from sqlalchemy.orm import Session
 
 from app.metadata.database import Database
-from app.metadata.models import Pipeline, PipelineRevision, Project, Run
+from app.metadata.models import (
+    Pipeline,
+    PipelineRevision,
+    Project,
+    Run,
+    RunBlock,
+    RunQualityResult,
+)
 from app.workspace_storage import projects_filter, visible_project
 from app.runs.redaction import redact
 from app.projects import database
@@ -19,6 +27,8 @@ from app.schemas.runs import (
     RunFailure,
     RunOutputLink,
     RunPage,
+    RunQualityReport,
+    RunQualityRule,
     RunState,
     RunSummary,
 )
@@ -133,12 +143,52 @@ def list_runs(
 def get_run(run_id: UUID, db: Annotated[Database, Depends(database)]) -> RunDetail:
     """Full evidence for one run: block states, redacted log and artifacts."""
     with db.transaction() as session:
-        run = session.get(Run, str(run_id))
-        if run is None or not visible_project(
-            run.pipeline_revision.pipeline.project, db
-        ):
-            raise RunNotFound()
-        return describe(run)
+        return describe(_visible_run(session, db, run_id))
+
+
+def _visible_run(session: Session, db: Database, run_id: UUID) -> Run:
+    run = session.get(Run, str(run_id))
+    if run is None or not visible_project(run.pipeline_revision.pipeline.project, db):
+        raise RunNotFound()
+    return run
+
+
+def _quality_rule(result: RunQualityResult, node_position: int) -> RunQualityRule:
+    return RunQualityRule(
+        node_id=redact(result.node_id),
+        node_position=node_position,
+        position=result.position,
+        rule_id=redact(result.rule_id),
+        kind=redact(result.kind),
+        column_name=redact(result.column_name),
+        on_failure=result.on_failure,  # type: ignore[arg-type]  # SQLite CHECK
+        status=result.status,  # type: ignore[arg-type]  # SQLite CHECK
+        passed_count=result.passed_count,
+        failed_count=result.failed_count,
+        row_indices=result.row_indices,
+    )
+
+
+@router.get("/{run_id}/quality", response_model=RunQualityReport)
+def get_run_quality(
+    run_id: UUID, db: Annotated[Database, Depends(database)]
+) -> RunQualityReport:
+    """Read persisted rule outcomes and bounded input-row positions."""
+    with db.transaction() as session:
+        run = _visible_run(session, db, run_id)
+        pipeline = run.pipeline_revision.pipeline
+        rows = session.execute(
+            select(RunQualityResult, RunBlock.position)
+            .join(RunBlock)
+            .where(RunQualityResult.run_id == run.id)
+            .order_by(RunBlock.position, RunQualityResult.position)
+        )
+        return RunQualityReport(
+            run_id=run.id,
+            project_id=pipeline.project_id,
+            pipeline_id=pipeline.id,
+            results=[_quality_rule(result, position) for result, position in rows],
+        )
 
 
 @router.get("/{run_id}/log")
@@ -147,11 +197,7 @@ def download_run_log(
 ) -> Response:
     """Download every persisted event and block result, with redaction retained."""
     with db.transaction() as session:
-        run = session.get(Run, str(run_id))
-        if run is None or not visible_project(
-            run.pipeline_revision.pipeline.project, db
-        ):
-            raise RunNotFound()
+        run = _visible_run(session, db, run_id)
         lines = [
             f"Run {run.id}",
             f"Result: {run.state}",

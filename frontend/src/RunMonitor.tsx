@@ -1,5 +1,6 @@
 // AI contribution: 50% or more AI-generated
 import { RunResult } from "./RunResult";
+import { RunQuality } from "./RunQuality";
 import { useState, useSyncExternalStore } from "react";
 import {
   onlineManager,
@@ -42,6 +43,7 @@ function Evidence({ run }: { run: RunDetail }) {
             : undefined
         }
       />
+      <RunQuality run={run} />
     </Stack>
   );
 }
@@ -103,7 +105,6 @@ export function RunMonitor({
   const runId = selected ?? runs.data?.[0]?.id;
   const detailFetching = useIsFetching({
     queryKey: ["run", projectId, pipelineId, runId],
-    exact: true,
   });
   async function refresh() {
     await Promise.all([
@@ -112,7 +113,6 @@ export function RunMonitor({
         ? [
             queryClient.refetchQueries({
               queryKey: ["run", projectId, pipelineId, runId],
-              exact: true,
               type: "active",
             }),
           ]
