@@ -18,6 +18,7 @@ from app.blocks.transforms import (
     Sort,
 )
 from app.blocks.quality import NullHandling, SchemaValidation, NullCheck, RowCount
+from app.blocks.quality_rules import QualityRules
 from app.blocks.triggers import ManualTrigger, TimerTrigger
 from app.execution import Executor
 
@@ -42,6 +43,7 @@ for block in (
     SchemaValidation(),
     NullCheck(),
     RowCount(),
+    QualityRules(),
     Join(),
     Aggregate(),
     Sort(),

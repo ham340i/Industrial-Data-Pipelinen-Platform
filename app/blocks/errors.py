@@ -24,6 +24,10 @@ class QualityDiagnostic(Contract):
     expected_nullable: bool | None = None
     actual_nullable: bool | None = None
     row_indices: tuple[int, ...] = Field(default=(), max_length=20)
+    rule_id: NonBlank | None = None
+    on_failure: Literal["warn", "fail"] | None = None
+    passed_count: int | None = Field(default=None, ge=0)
+    failed_count: int | None = Field(default=None, ge=0)
 
 
 class BlockFailure(Contract):
