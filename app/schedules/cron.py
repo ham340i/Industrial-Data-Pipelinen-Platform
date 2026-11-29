@@ -1,0 +1,121 @@
+# AI contribution: 50% or more AI-generated
+"""Validated five-field cron expressions (#152).
+
+Fields are minute, hour, day of month, month and day of week. Each accepts
+``*``, numbers, ranges, steps on ``*`` or a range, comma lists, and English
+three-letter month and weekday names. Seconds, years, macros and the vendor
+extensions ``L``, ``W``, ``#`` and ``?`` are refused rather than guessed at.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+import re
+
+MAX_LENGTH = 255
+_NUMBER = re.compile(r"[0-9]{1,3}")
+_MONTHS = tuple("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())
+_WEEKDAYS = tuple("SUN MON TUE WED THU FRI SAT".split())
+
+
+class CronError(ValueError):
+    """The expression is not usable; the message is safe to show to the user."""
+
+
+@dataclass(frozen=True)
+class _Field:
+    label: str
+    low: int
+    high: int
+    names: tuple[str, ...] = ()
+
+    def number(self, token: str) -> int:
+        if token in self.names:
+            return self.names.index(token) + self.low
+        if not _NUMBER.fullmatch(token):
+            raise CronError(f"{self.label} value '{token}' is not supported.")
+        value = int(token)
+        if not self.low <= value <= self.high:
+            raise CronError(
+                f"{self.label} value {value} is outside {self.low}-{self.high}."
+            )
+        return value
+
+    def part(self, text: str) -> range:
+        """One comma-separated item, such as ``5``, ``1-5``, ``*`` or ``*/15``."""
+        body, slash, step_text = text.partition("/")
+        first, dash, last = body.partition("-")
+        if body == "*":
+            low, high = self.low, self.high
+        elif dash:
+            low, high = self.number(first), self.number(last)
+        else:
+            low = high = self.number(body)
+        if low > high:
+            raise CronError(f"{self.label} range '{body}' runs backwards.")
+        if not slash:
+            return range(low, high + 1)
+        if body != "*" and not dash:
+            raise CronError(f"{self.label} step '{text}' needs * or a range before /.")
+        if not _NUMBER.fullmatch(step_text) or int(step_text) == 0:
+            raise CronError(f"{self.label} step '{step_text}' must be 1 or more.")
+        return range(low, high + 1, int(step_text))
+
+    def values(self, text: str) -> frozenset[int]:
+        return frozenset(value for item in text.split(",") for value in self.part(item))
+
+
+_FIELDS = (
+    _Field("Minute", 0, 59),
+    _Field("Hour", 0, 23),
+    _Field("Day of month", 1, 31),
+    _Field("Month", 1, 12, _MONTHS),
+    _Field("Day of week", 0, 7, _WEEKDAYS),
+)
+
+
+@dataclass(frozen=True)
+class CronExpression:
+    text: str
+    minutes: frozenset[int]
+    hours: frozenset[int]
+    days: frozenset[int]
+    months: frozenset[int]
+    weekdays: frozenset[int]
+    either_day: bool
+
+    @property
+    def every_hour(self) -> bool:
+        return len(self.hours) == 24
+
+    def matches_date(self, day: date) -> bool:
+        """Standard cron: two restricted day fields match when either one does."""
+        if day.month not in self.months:
+            return False
+        in_month = day.day in self.days
+        in_week = day.isoweekday() % 7 in self.weekdays
+        return in_month or in_week if self.either_day else in_month and in_week
+
+
+def parse_cron(text: str) -> CronExpression:
+    if len(text) > MAX_LENGTH:
+        raise CronError(f"Use at most {MAX_LENGTH} characters.")
+    parts = text.upper().split()
+    if len(parts) != len(_FIELDS):
+        raise CronError(
+            "Use five fields: minute, hour, day of month, month and day of week. "
+            f"This expression has {len(parts)}."
+        )
+    minutes, hours, days, months, weekdays = (
+        field.values(part) for field, part in zip(_FIELDS, parts, strict=True)
+    )
+    return CronExpression(
+        text=" ".join(parts),
+        minutes=minutes,
+        hours=hours,
+        days=days,
+        months=months,
+        weekdays=frozenset(value % 7 for value in weekdays),  # 7 is also Sunday
+        either_day=not parts[2].startswith("*") and not parts[4].startswith("*"),
+    )
