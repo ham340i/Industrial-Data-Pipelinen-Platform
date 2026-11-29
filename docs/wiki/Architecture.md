@@ -15,7 +15,7 @@ flowchart TD
     end
     subgraph API[FastAPI process on loopback]
         MW[Middleware<br/>correlation ID, request log,<br/>preview body and concurrency limits]
-        R[Routers<br/>projects, pipelines, validate, preview,<br/>execute and timer, runs, artifacts, blocks, settings]
+        R[Routers<br/>projects, pipelines, validate, preview,<br/>execute and timer, schedules, runs, artifacts, blocks, settings]
         V[Pipeline validation]
         P[Bounded preview service]
         S[Run service and timer scheduler]
@@ -48,6 +48,7 @@ flowchart TD
 | API client | Typed requests and response parsers that reject malformed payloads | [frontend/src/api](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/frontend/src/api/client.ts) |
 | API | Routing, request validation, error envelope, middleware | [app/main.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/main.py), `app/*/api.py` |
 | Application services | Validation, preview planning, run recording, timers, artifact governance | [validation](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/pipelines/validation.py), [preview](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/preview/service.py), [runs](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/runs/service.py), [artifacts](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/artifacts/query.py) |
+| Schedules | Stored cron schedules and next run times; does not start runs | [cron](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/schedules/cron.py), [next run](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/schedules/next_run.py), [API](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/schedules/api.py) |
 | Domain | Portable pipeline definition, block contracts, executor | [pipeline model](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/pipelines/models.py), [block contracts](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/contracts.py), [executor](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/execution/runtime.py) |
 | Blocks | One module per responsibility | [resource containment and readers](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/files.py), [sinks](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/file_sinks.py), [CSV preview](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/csv_preview.py), [JSON preview](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/json_preview.py), [Parquet preview](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/file_preview.py), [Parquet decode budget](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/parquet_decode.py), [transforms](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/transforms.py), [join and aggregate](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/relational.py), [quality](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/quality.py), [SQL](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/sql.py), [triggers](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/triggers.py) |
 | Persistence | Metadata models and migrations | [models](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/metadata/models.py), [migrations](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/migrations/versions) |
@@ -61,6 +62,7 @@ erDiagram
     PROJECT ||--o{ PIPELINE : contains
     PROJECT ||--o{ WORKSPACE_BINDING : "maps resources to files"
     PIPELINE ||--o{ PIPELINE_REVISION : "immutable versions"
+    PIPELINE ||--o{ SCHEDULE : "due at"
     PIPELINE_REVISION ||--o{ RUN : "executed as"
     RUN ||--o{ RUN_BLOCK : "per-block state, timing, row count"
     RUN ||--o{ RUN_EVENT : "redacted log events"

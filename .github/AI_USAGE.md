@@ -413,3 +413,9 @@ main's #105 now forwards it, and a test checks every accepted setting reaches
 Tool: Claude Code, used by ham340i. AI contribution: 50% or more AI-generated for `app/blocks/frames.py` (boundary checks), the frame path in `app/blocks/base.py`, the shared Select/Rename/Filter implementations in `app/blocks/transforms.py`, the executor change and `tests/test_frame_native_blocks.py`.
 
 Verification: the 1,141 existing backend tests pass unchanged; 33 new tests run every frame-native block through both paths on typed data with nulls, empty input and non-ASCII text and compare outputs, error codes and events; boundary tests reject wrong dtypes, nulls in non-nullable columns, NaN, infinity and column reordering; an executor test proves no Table conversion happens between frame-native nodes. Problems found while writing it: the first draft needed a `type: ignore` for control ports, replaced by an explicit check; a test built the pipeline with lists where the model requires tuples.
+
+## Stored schedules (#152)
+
+Tool: Claude Code, used by menaboulus. AI contribution: 50% or more AI-generated for `app/schedules/__init__.py`, `app/schedules/cron.py`, `app/schedules/next_run.py`, `app/schedules/api.py`, `app/schemas/schedules.py`, `tests/test_schedule_cron.py`, `tests/test_schedule_api.py`, the `Schedule` model in `app/metadata/models.py`, migration `0006` and the schedule message in `app/main.py`. Claude Code also drafted ADR-0007 and the verification record. Pull request: pending.
+
+Verification: 84 new tests ([record](../docs/testing/issue-152-schedules.md)), a comparison of 4,000 random expressions with an independent cron library, and 18 deliberately injected faults, all caught. Problems found and corrected: the first tests missed three injected faults, which added two test cases and removed a look-ahead step that could not change any result; a typing error in the month names was fixed. Human review is pending.
