@@ -22,6 +22,8 @@ import type {
 } from "./schema";
 
 import { ConfigFormField } from "./ConfigFormField";
+import { QualityRulesFields } from "./QualityRulesFields";
+import { qualityFieldPath, readRules } from "./qualityRules";
 
 export interface SelectedBlock {
   nodeId: string;
@@ -329,6 +331,63 @@ function registryNotice({
   );
 }
 
+function qualityConfig(schema: unknown, value: Configuration) {
+  try {
+    assertPublic(schema);
+    assertPublic(value);
+    return readRules(value.rules);
+  } catch {
+    return null;
+  }
+}
+
+function QualityConfigForm({
+  selected,
+  block,
+  value,
+  onChange,
+  disabled = false,
+  serverErrors = {},
+  staleDiagnostics = false,
+  focusRequest,
+}: ConfigFormProps) {
+  const headingId = useId();
+  const formRef = useRef<HTMLElement>(null);
+  const { updateError, update } = useConfigurationUpdate(
+    selected.nodeId,
+    onChange,
+  );
+  const rules = qualityConfig(block.config_schema, value);
+  useEffect(() => {
+    if (focusRequest && !disabled)
+      focusConfiguration(formRef.current, qualityFieldPath(focusRequest.field));
+  }, [focusRequest, disabled]);
+  if (!rules)
+    return (
+      <RecoveryNotice focusRequest={focusRequest} disabled={disabled}>
+        This rule configuration cannot be edited safely. Existing values are
+        preserved.
+      </RecoveryNotice>
+    );
+  return (
+    <ConfigFormLayout
+      formRef={formRef}
+      headingId={headingId}
+      block={block}
+      nodeId={selected.nodeId}
+    >
+      {updateError && <Alert severity="error">{updateError}</Alert>}
+      <QualityRulesFields
+        rules={rules}
+        serverErrors={serverErrors}
+        staleDiagnostics={staleDiagnostics}
+        disabled={disabled}
+        onChange={(next) => update(value, "rules", next)}
+      />
+    </ConfigFormLayout>
+  );
+}
+
 export function BlockConfigPanel({
   selected,
   registry,
@@ -365,8 +424,12 @@ export function BlockConfigPanel({
         is preserved.
       </RecoveryNotice>
     );
+  const Form =
+    selected.blockId === "quality.rules" && selected.version === "1.0.0"
+      ? QualityConfigForm
+      : ConfigForm;
   return (
-    <ConfigForm
+    <Form
       key={`${selected.nodeId}:${selected.blockId}:${selected.version}`}
       {...props}
       selected={selected}

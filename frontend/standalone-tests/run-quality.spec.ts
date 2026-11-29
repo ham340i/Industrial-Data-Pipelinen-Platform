@@ -69,6 +69,24 @@ test("a warning run shows persisted counts and failing input rows", async ({
   await page
     .getByRole("button", { name: "Open Warn quality (revision 1)" })
     .click();
+  await page.getByRole("button", { name: "Fit View", exact: true }).click();
+  await page
+    .locator(".react-flow__node")
+    .filter({ hasText: "Quality Rules" })
+    .click();
+  const max = page.getByRole("textbox", { name: "Maximum", exact: true });
+  await max.fill("not-a-number");
+  await expect(page.getByText(/Enter a finite number/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Run saved pipeline", exact: true }),
+  ).toBeDisabled();
+  await max.fill("11");
+  await page
+    .getByRole("button", { name: "Save pipeline", exact: true })
+    .click();
+  await expect(
+    page.getByText("Pipeline saved.", { exact: true }),
+  ).toBeVisible();
   const execution = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
