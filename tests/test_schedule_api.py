@@ -285,9 +285,9 @@ def migrate(database: Database, operation: str, revision: str) -> None:
 
 @pytest.fixture
 def populated(tmp_path: Path) -> Iterator[Database]:
-    """A 0005 database that already holds a project and a pipeline."""
+    """A 0006 database that already holds a project and a pipeline."""
     database = Database(tmp_path / "populated.sqlite3")
-    migrate(database, "upgrade", "0005")
+    migrate(database, "upgrade", "0006")
     now = datetime(2026, 1, 1)
     with database.engine.begin() as connection:
         connection.execute(
@@ -333,8 +333,10 @@ def test_migration_upgrades_and_downgrades_without_touching_pipelines(
     check(populated)
     insert_schedule(populated)
 
-    migrate(populated, "downgrade", "0005")
-    assert "schedules" not in inspect(populated.engine).get_table_names()
+    migrate(populated, "downgrade", "0006")
+    tables = inspect(populated.engine).get_table_names()
+    assert "schedules" not in tables
+    assert "run_quality_results" in tables
     with populated.engine.begin() as connection:
         assert connection.scalar(text("SELECT name FROM pipelines")) == "L"
 

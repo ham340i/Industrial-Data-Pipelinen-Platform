@@ -12,7 +12,7 @@ Issue [#152](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/issue
 
 ## Implementation
 
-`app/schedules/`, `app/schemas/schedules.py`, the `Schedule` model, migration `0006`, and the request-error message in `app/main.py`.
+`app/schedules/`, `app/schemas/schedules.py`, the `Schedule` model, migration `0007`, and the request-error message in `app/main.py`.
 
 ## Issues
 

@@ -6,7 +6,7 @@ Issue: [#152](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/issu
 
 | Criterion | Evidence |
 |---|---|
-| Schedule table with an Alembic migration | `migrations/versions/0006_schedules.py`; upgrade, downgrade and re-upgrade of a populated 0005 database; schema drift check; constraint tests |
+| Schedule table with an Alembic migration | `migrations/versions/0007_schedules.py`; upgrade, downgrade and re-upgrade of a populated 0006 database; schema drift check; constraint tests |
 | Cron expressions validated with a clear message | 20 refused expressions in `tests/test_schedule_cron.py`, each naming the problem; API codes `invalid_cron_expression`, `cron_never_runs`, `unknown_time_zone` |
 | Correct next run across daylight-saving changes | Skipped and repeated hours in Toronto, skipped midnight in Cairo, a shift past midnight in Nuuk, the half-hour change on Lord Howe Island, Samoa's skipped day, and 24 hours at 20-minute steps across both Toronto changes |
 | Create, list, update and disable through the API | `tests/test_schedule_api.py`, against real SQLite with a fixed clock, including an API restart |
@@ -21,7 +21,7 @@ Local machine: macOS, Python 3.12, November 28, 2026.
 
 | Command | Result |
 |---|---|
-| `python -m pytest -q` | 1255 passed, 4 skipped (84 new) |
+| `python -m pytest -q` | 1278 passed, 4 skipped (84 new), after merging main with #158 and #155 |
 | `python -m pytest -q tests/test_schedule_cron.py tests/test_schedule_api.py` | 84 passed |
 | `PYTHONTZPATH="" python -m pytest -q tests/test_schedule_cron.py` (system zone data hidden, `tzdata` only) | 48 passed |
 | `python -m ruff check`, `python -m ruff format --check`, `python -m mypy` | Clean |
@@ -30,6 +30,8 @@ Local machine: macOS, Python 3.12, November 28, 2026.
 **Independent comparison.** 4,000 random expressions and start times in UTC gave the same next run as cronsim, which is not a project dependency. Daylight-saving behavior was not compared, because the rules differ by design.
 
 **Deliberate breaks.** 18 one-line faults were injected into the parser, calculation, API and migration. The tests caught all 18. The first round missed three: two led to new cases, and the third showed a look-ahead step that could not change any result, so it was removed.
+
+**Migration number.** This work first used `0006`. #158 merged its own `0006` first, which left two Alembic heads, so the API could not start and five CI checks failed. The schedules migration is now `0007`, after `0006`. A development database that ran the unmerged `0006` from this branch needs its `schedules` table dropped and its revision set back to `0005` before upgrading.
 
 ## Not verified
 

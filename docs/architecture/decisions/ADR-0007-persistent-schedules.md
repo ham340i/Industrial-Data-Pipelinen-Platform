@@ -10,7 +10,7 @@ The Release 1 timer keeps an interval in memory and forgets it on restart. Relea
 
 ## Decision
 
-**Storage.** Migration `0006` adds `schedules`: pipeline, cron expression, IANA time zone, enabled, missed-run policy (`skip` or `run_once`), and created and updated times. A pipeline may have several schedules, but the same expression and zone only once, because two identical schedules would start the pipeline twice at the same moment.
+**Storage.** Migration `0007` adds `schedules`: pipeline, cron expression, IANA time zone, enabled, missed-run policy (`skip` or `run_once`), and created and updated times. A pipeline may have several schedules, but the same expression and zone only once, because two identical schedules would start the pipeline twice at the same moment.
 
 **Cron.** Five fields, parsed in `app/schedules/cron.py`: `*`, numbers, ranges, steps, lists, and English month and weekday names. Expressions are stored in upper case with single spaces, so spelling does not defeat the duplicate rule. When both day fields are restricted, either one matching is enough, as in standard cron. A day field that starts with `*`, including `*/2`, does not count as restricted. An expression that never matches a date, such as 31 February, is refused.
 
