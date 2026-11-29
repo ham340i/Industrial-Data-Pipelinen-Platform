@@ -41,6 +41,8 @@ Each directory contains README, demo, retrospective and testing evidence templat
   and [contribution record](../individual-contributions/Al-Yousef-iteration-6.md).
 - Iteration 7 run quality report [design](../architecture/run-quality-report.md)
   and [contribution record](../individual-contributions/Al-Yousef-iteration-7.md).
+- Iteration 8 rule authoring and sample preview [design](../architecture/quality-rule-authoring.md)
+  and [contribution record](../individual-contributions/Al-Yousef-iteration-8.md).
 
 ## Completion tags
 

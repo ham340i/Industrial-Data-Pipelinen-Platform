@@ -1,6 +1,6 @@
 // AI contribution: 50% or more AI-generated
 import { api, ApiError } from "./client";
-import type { Column } from "./blocks";
+import { isQualityRules, type Column } from "./blocks";
 import type { SemanticDefinition } from "./validation";
 
 export interface PreviewRequest {
@@ -29,6 +29,13 @@ export interface PreviewResult {
   source_read_bytes: number;
   elapsed_ms: number;
   evaluated_node_ids: string[];
+  quality_rules?: QualityPreviewRule[];
+}
+export interface QualityPreviewRule {
+  rule_id: string;
+  column: string;
+  on_failure: "warn" | "fail";
+  row_indices: number[];
 }
 export class PreviewError extends ApiError {
   constructor(
@@ -71,6 +78,9 @@ const recoveryMessages: Record<string, string> = {
   invalid_inputs: "The sampled input does not match this block's port schema.",
   invalid_outputs: "The block returned an invalid preview schema or sample.",
   invalid_config: "The block configuration is invalid.",
+  invalid_rule_column:
+    "The sampled column type is incompatible with this rule.",
+  invalid_rule_values: "Allowed values must match the sampled column type.",
   unsupported_value: "A sampled value exceeds the supported scalar range.",
   resource_unavailable:
     "The project's resource binding does not provide a file.",
@@ -230,6 +240,40 @@ function nullsValid(nulls: unknown[], columns: Column[], rows: Row[]): boolean {
   );
 }
 
+function validQualityRows(indices: unknown, rows: number): boolean {
+  if (!Array.isArray(indices) || indices.length > rows) return false;
+  let previous = -1;
+  for (const index of indices) {
+    if (!count(index) || index <= previous || index >= rows) return false;
+    previous = index;
+  }
+  return true;
+}
+
+function qualityRulesValid(value: Shaped, request: PreviewRequest): boolean {
+  const target = request.definition.nodes.find(
+    (node) => node.id === request.node_id,
+  );
+  const results = value.quality_rules;
+  if (!target || !isQualityRules(target.block_id, target.block_version))
+    return results === undefined;
+  const rules = target.config.rules;
+  if (
+    !Array.isArray(rules) ||
+    !Array.isArray(results) ||
+    results.length !== rules.length
+  )
+    return false;
+  return results.every(
+    (rule) =>
+      object(rule) &&
+      text(rule.rule_id, 512) &&
+      text(rule.column, 512) &&
+      (rule.on_failure === "warn" || rule.on_failure === "fail") &&
+      validQualityRows(rule.row_indices, value.rows.length),
+  );
+}
+
 export function parsePreview(
   value: unknown,
   request: PreviewRequest,
@@ -240,7 +284,8 @@ export function parsePreview(
   if (
     !columnsValid(columns) ||
     !rowsValid(value.rows, columns) ||
-    !nullsValid(value.nulls, columns, value.rows)
+    !nullsValid(value.nulls, columns, value.rows) ||
+    !qualityRulesValid(value, request)
   )
     return invalid();
   return value as unknown as PreviewResult;

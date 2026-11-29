@@ -12,10 +12,25 @@ The editor maps the Pydantic discriminator segment to the visible field
 before displaying the message or focusing the control. Common fields
 survive a rule type change. Fields specific to the old type are dropped.
 
-This local slice exercises the rule editor for saved quality nodes. The
-remaining bounded preview needs to evaluate a sample with the same predicates
-without recording a run. The final builder workflow should expose the block in
-the library with the preview and report verified together.
+The library exposes Quality Rules. The preview endpoint accepts
+`quality.rules@1.0.0` as the selected terminal node. The existing preview
+planner admits its upstream nodes under the same capability rules used for
+other previews. If an upstream node cannot be sampled, the builder displays
+the existing diagnostic for that node.
+
+Preview evaluates the bounded input with the same predicates as execution.
+The planner retains its request, row, cell, read and time limits. Rule
+evaluation also caps the number of row-rule evaluations at the cell budget.
+The optional `quality_rules` response field gives each rule's name, column,
+failure policy and zero-based failing positions in the returned sample.
+Rule names and column labels in these results use the existing redactor.
+The builder numbers sample rows from one and uses the same numbering for
+the failing positions. For uniqueness, the result describes repeats within
+the returned sample.
+
+Preview reads through the existing project-scoped resource resolver and
+uses the preview methods of the admitted blocks. It creates no run or
+revision, writes no output, and keeps the sample results in the response.
 
 A single JSON textarea would preserve the transport shape but obscure the
 relationship between a rule type and its fields. A separate draft store
@@ -25,5 +40,8 @@ would duplicate the graph state and could let execution use older values.
 
 The component tests exercise all five rule types, fractional bounds, leap
 days, nested validation paths, and preserved unsupported configurations.
-The standalone browser test opens a saved rules block, rejects an invalid
-bound, saves the corrected rule and shows its warning in the run report.
+The API tests cover position ordering, row and evaluation limits, redaction,
+invalid rules, unavailable preview paths and the absence of run or output
+side effects. The standalone browser test authors a rule, rejects an invalid
+bound, previews rows 2 and 3, confirms no run or output was created, then
+saves and executes the rule and verifies the persisted report.

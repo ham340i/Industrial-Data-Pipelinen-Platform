@@ -7,6 +7,9 @@ extends run evidence with per-rule counts and bounded failing row positions.
 The executor emits the results and the run recorder persists them in SQLite.
 The [run quality report](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/run-quality-report.md)
 serves the stored outcomes to the monitor for the selected workspace and run.
+The [quality rule editor and preview](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/quality-rule-authoring.md)
+use the same rule evaluator on a bounded sample to show failing positions
+before executing the pipeline.
 
 ## Guiding rule
 

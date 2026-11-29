@@ -14,6 +14,8 @@ Issue #125 implementation evidence: [Al-Yousef, Iteration 6 column quality rules
 
 Issue #141 implementation evidence: [Al-Yousef, Iteration 7 run quality report](Al-Yousef-iteration-7.md).
 
+Issue #142 implementation evidence: [Al-Yousef, Iteration 8 quality rule authoring and preview](Al-Yousef-iteration-8.md).
+
 Do not infer contributions from file ownership, commit count or this AI-generated repository foundation. No personal contribution records are asserted here. Verify each account of work with the contributor before release.
 
 Recorded implementation evidence: [Al-Yousef, Iteration 1 metadata](Al-Yousef-iteration-1.md). The record links the implementation, AI assistance, executed checks and PR review status.

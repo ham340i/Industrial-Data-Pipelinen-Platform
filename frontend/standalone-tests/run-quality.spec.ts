@@ -1,9 +1,9 @@
 // AI contribution: 50% or more AI-generated
 import { expect, test } from "@playwright/test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-test("a warning run shows persisted counts and failing input rows", async ({
+test("author a rule, preview its failing rows and read the saved run report", async ({
   page,
   request,
 }) => {
@@ -38,17 +38,7 @@ test("a warning run shows persisted counts and failing input rows", async ({
             types: ["integer"],
             nullable: [false],
           }),
-          node("gate", "quality.rules", {
-            rules: [
-              {
-                id: "pressure-limit",
-                column: "reading",
-                kind: "numeric_range",
-                maximum: 10,
-                on_failure: "warn",
-              },
-            ],
-          }),
+          node("gate", "quality.rules", { rules: [] }),
           node("sink", "sink.csv", { resource_ref: "outputs/checked.csv" }),
         ],
         edges: [edge("source", "gate"), edge("gate", "sink")],
@@ -56,6 +46,7 @@ test("a warning run shows persisted counts and failing input rows", async ({
     },
   });
   expect(saved.status()).toBe(201);
+  const savedPipeline = await saved.json();
   const inputs = join(
     process.env.LPS_WORKSPACE_ROOT!,
     project.name,
@@ -74,13 +65,54 @@ test("a warning run shows persisted counts and failing input rows", async ({
     .locator(".react-flow__node")
     .filter({ hasText: "Quality Rules" })
     .click();
+  await expect(
+    page.getByRole("button", { name: "Add Quality Rules", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Add rule", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Rule ID", exact: true })
+    .fill("pressure-limit");
+  await page
+    .getByRole("textbox", { name: "Column", exact: true })
+    .fill("reading");
   const max = page.getByRole("textbox", { name: "Maximum", exact: true });
   await max.fill("not-a-number");
   await expect(page.getByText(/Enter a finite number/)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Run saved pipeline", exact: true }),
   ).toBeDisabled();
+  const preview = page.getByRole("button", {
+    name: "Preview selected node",
+    exact: true,
+  });
+  const rejected = page.waitForResponse((response) =>
+    response.url().endsWith("/pipelines/preview"),
+  );
+  await preview.click();
+  expect((await rejected).status()).toBe(422);
   await max.fill("11");
+  await preview.click();
+  const sample = page.getByRole("region", {
+    name: "Quality rules on this sample",
+  });
+  await expect(
+    sample
+      .getByRole("row", { name: /pressure-limit/ })
+      .getByRole("cell", { name: "2, 3", exact: true }),
+  ).toBeVisible();
+  const history = await request.get(`${base}/runs`, {
+    params: {
+      project_id: project.id,
+      pipeline_id: savedPipeline.id,
+    },
+  });
+  expect((await history.json()).total).toBe(0);
+  expect(existsSync(join(inputs, "..", "outputs", "checked.csv"))).toBe(false);
+  const stillSaved = await request.get(
+    `${base}/projects/${project.id}/pipelines/${savedPipeline.id}`,
+  );
+  expect(stillSaved.status()).toBe(200);
+  expect((await stillSaved.json()).revision).toBe(1);
   await page
     .getByRole("button", { name: "Save pipeline", exact: true })
     .click();

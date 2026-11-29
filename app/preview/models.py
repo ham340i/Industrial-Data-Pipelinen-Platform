@@ -6,7 +6,13 @@ from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
-from app.blocks.contracts import Contract, DataSchema, PreviewLimits, Scalar
+from app.blocks.contracts import (
+    Contract,
+    DataSchema,
+    PreviewLimits,
+    QualityPreviewRule,
+    Scalar,
+)
 from app.pipelines.models import Edge, GraphDraft, Identifier, Node
 
 MAX_REQUEST_BYTES = 256 * 1024
@@ -69,3 +75,6 @@ class PreviewResult(Contract):
     source_read_bytes: int
     elapsed_ms: int
     evaluated_node_ids: tuple[str, ...]
+    quality_rules: tuple[QualityPreviewRule, ...] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )

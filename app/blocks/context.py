@@ -7,7 +7,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from app.blocks.contracts import Contract, NonBlank, PreviewObservation
+from app.blocks.contracts import (
+    Contract,
+    NonBlank,
+    PreviewObservation,
+    QualityPreviewRule,
+)
 from app.blocks.errors import BlockError, QualityDiagnostic
 
 EventKind = Literal["started", "succeeded", "failed", "previewed", "quality"]
@@ -37,6 +42,9 @@ class BlockContext:
     observe_preview: Callable[[PreviewObservation], None] | None = field(
         default=None, repr=False
     )
+    observe_quality_preview: Callable[[tuple[QualityPreviewRule, ...]], None] | None = (
+        field(default=None, repr=False)
+    )
 
     def __post_init__(self) -> None:
         if self.workspace_root is not None and not isinstance(
@@ -59,6 +67,7 @@ class BlockContext:
                 self.resolve_resource,
                 self.is_cancelled,
                 self.observe_preview,
+                self.observe_quality_preview,
             )
         ):
             raise BlockError("invalid_context", "Context services must be callable.")

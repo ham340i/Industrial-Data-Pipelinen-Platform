@@ -17,6 +17,8 @@ from app.blocks.contracts import (
     Column,
     NonBlank,
     PortValues,
+    PreviewLimits,
+    QualityPreviewRule,
     Table,
 )
 from app.blocks.errors import BlockError, QualityDiagnostic
@@ -165,9 +167,9 @@ def _passing_rows(rule: Rule, series: pl.Series) -> Iterable[bool]:
             return ~series.is_duplicated() & series.is_not_null()
 
 
-def _evaluate(
-    rule: Rule, series: pl.Series, context: BlockContext
-) -> QualityDiagnostic:
+def _failing_rows(
+    rule: Rule, series: pl.Series, context: BlockContext, retain: int
+) -> tuple[int, tuple[int, ...]]:
     context.check_cancelled()
     failed = 0
     samples: list[int] = []
@@ -176,14 +178,21 @@ def _evaluate(
             context.check_cancelled()
         if not passed:
             failed += 1
-            if len(samples) < 20:
+            if len(samples) < retain:
                 samples.append(position)
+    return failed, tuple(samples)
+
+
+def _evaluate(
+    rule: Rule, series: pl.Series, context: BlockContext
+) -> QualityDiagnostic:
+    failed, samples = _failing_rows(rule, series, context, retain=20)
     return QualityDiagnostic(
         code=rule.kind,
         status=status(failed == 0, rule.on_failure == "fail"),
         column=rule.column,
         observed=failed,
-        row_indices=tuple(samples),
+        row_indices=samples,
         rule_id=rule.id,
         on_failure=rule.on_failure,
         passed_count=len(series) - failed,
@@ -191,36 +200,74 @@ def _evaluate(
     )
 
 
+def _check_columns(config: QualityRulesConfig, frame: Frame) -> None:
+    columns = {column.name: column for column in frame.data_schema.columns}
+    for position, rule in enumerate(config.rules):
+        field = f"rules.{position}"
+        if rule.column not in columns:
+            raise BlockError(
+                "missing_column", "A rule column is missing.", field=f"{field}.column"
+            )
+        try:
+            _check_column(rule, columns[rule.column])
+        except BlockError as exc:
+            raise BlockError(
+                exc.failure.code, exc.failure.reason, field=field
+            ) from None
+
+
 class QualityRules(Block[QualityRulesConfig]):
     config_model = QualityRulesConfig
     descriptor = descriptor("quality.rules", "Quality Rules").model_copy(
-        update={"library_visible": False}
+        update={"supports_preview": True, "preview_reason": None}
     )
     frame_native = True
 
     def _check_rules(
         self, config: QualityRulesConfig, frame: Frame, context: BlockContext
     ) -> None:
-        columns = {column.name: column for column in frame.data_schema.columns}
-        for position, rule in enumerate(config.rules):
-            field = f"rules.{position}"
-            if rule.column not in columns:
-                raise BlockError(
-                    "missing_column",
-                    "A rule column is missing.",
-                    field=f"{field}.column",
-                )
-            try:
-                _check_column(rule, columns[rule.column])
-            except BlockError as exc:
-                raise BlockError(
-                    exc.failure.code, exc.failure.reason, field=field
-                ) from None
+        _check_columns(config, frame)
         diagnostics = tuple(
             _evaluate(rule, frame.data.get_column(rule.column), context)
             for rule in config.rules
         )
         report(self.descriptor, context, diagnostics)
+
+    def _preview(
+        self,
+        config: QualityRulesConfig,
+        inputs: PortValues,
+        context: BlockContext,
+        limits: PreviewLimits,
+    ) -> PortValues:
+        table = inputs["table"][0]
+        assert isinstance(table, Table)
+        self._check_preview_size(inputs, limits)
+        if len(config.rules) * len(table.rows) > limits.max_cells:
+            raise BlockError(
+                "preview_limit", "Rule comparisons exceed the preview budget."
+            )
+        frame = Frame.from_table(table)
+        _check_columns(config, frame)
+        results = []
+        for rule in config.rules:
+            _, positions = _failing_rows(
+                rule,
+                frame.data.get_column(rule.column),
+                context,
+                retain=len(table.rows),
+            )
+            results.append(
+                QualityPreviewRule(
+                    rule_id=rule.id,
+                    column=rule.column,
+                    on_failure=rule.on_failure,
+                    row_indices=positions,
+                )
+            )
+        if context.observe_quality_preview is not None:
+            context.observe_quality_preview(tuple(results))
+        return {"table": (table,)}
 
     def _execute_frames(
         self, config: QualityRulesConfig, inputs: FrameValues, context: BlockContext
