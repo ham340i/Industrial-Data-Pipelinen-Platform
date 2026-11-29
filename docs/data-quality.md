@@ -68,3 +68,28 @@ received MarcElHaddad1's approval and merged on October 31 as `35ed771`;
 [issue #25](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/issues/25)
 is closed as completed. See [verification](testing/issue-25-data-quality.md)
 for the November 2 current-main recheck. Stakeholder acceptance remains unverified.
+
+## Column quality rules (#125)
+
+`quality.rules@1.0.0` accepts a `rules` array. Each rule needs a unique `id`,
+the input `column`, the `kind` and `on_failure` set to `warn` or `fail`.
+Add the block to a pipeline definition through the API and validate the
+definition before running it.
+
+| Kind | Rule settings |
+| --- | --- |
+| `numeric_range` | Inclusive `minimum`, `maximum`, or both on an integer or number column |
+| `date_range` | Inclusive ISO calendar dates as `minimum`, `maximum`, or both on a string column |
+| `pattern` | `pattern` as a Polars regular expression on a string column. Use anchors to require a whole-cell match |
+| `allowed_values` | `values` containing permitted values of the column's type. Include `null` to permit it |
+| `uniqueness` | No extra settings. Every occurrence of a duplicate fails |
+
+An empty table records zero passing and zero failing rows. A null fails a rule
+unless its allowed-values list includes null. All configured rules run even
+when one fails. Warn-level failures leave the table available to downstream
+nodes. A fail-level violation marks the quality node and run failed and skips
+dependent nodes.
+
+Each outcome records both counts and up to 20 failing row positions in input
+order, starting at zero. The [design note](architecture/column-quality-rules.md)
+describes persistence, redaction and the follow-up report and builder issues.
