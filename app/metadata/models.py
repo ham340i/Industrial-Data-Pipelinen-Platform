@@ -12,6 +12,7 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     ForeignKey,
+    ForeignKeyConstraint,
     MetaData,
     String,
     UniqueConstraint,
@@ -276,6 +277,36 @@ class RunEvent(Base):
     code: Mapped[str | None] = mapped_column(String(64))
     message: Mapped[str] = mapped_column(String(512))
     run: Mapped[Run] = relationship(back_populates="events")
+
+
+class RunQualityResult(Base):
+    """Per-rule outcomes with sample positions and no cell values."""
+
+    __tablename__ = "run_quality_results"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("run_id", "node_id"),
+            ("run_blocks.run_id", "run_blocks.node_id"),
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("run_id", "node_id", "rule_id"),
+        CheckConstraint("position >= 0", name="position"),
+        CheckConstraint("passed_count >= 0 AND failed_count >= 0", name="counts"),
+        CheckConstraint("on_failure IN ('warn','fail')", name="on_failure"),
+        CheckConstraint("status IN ('pass','warning','fail')", name="status"),
+    )
+
+    run_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    node_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    rule_id: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(32))
+    column_name: Mapped[str] = mapped_column(String)
+    on_failure: Mapped[str] = mapped_column(String(4))
+    status: Mapped[str] = mapped_column(String(8))
+    passed_count: Mapped[int]
+    failed_count: Mapped[int]
+    row_indices: Mapped[list[int]] = mapped_column(JSON)
 
 
 class BlockRegistryEntry(Base):

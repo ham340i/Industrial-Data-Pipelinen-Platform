@@ -12,6 +12,7 @@ from app.blocks.files import CsvSource, JsonSource, ParquetSource
 from app.blocks.relational import Aggregate, Join
 from app.blocks.transforms import Cast, Filter, RenameColumns, SelectColumns, Sort
 from app.blocks.quality import NullHandling, SchemaValidation, NullCheck, RowCount
+from app.blocks.quality_rules import QualityRules
 from app.blocks.triggers import ManualTrigger, TimerTrigger
 from app.execution import Executor
 
@@ -36,6 +37,7 @@ for block in (
     SchemaValidation(),
     NullCheck(),
     RowCount(),
+    QualityRules(),
     Join(),
     Aggregate(),
     Sort(),

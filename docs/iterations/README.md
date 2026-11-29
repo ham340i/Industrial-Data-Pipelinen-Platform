@@ -35,6 +35,11 @@ Final Group Presentation, Peer Evaluations and Stakeholder Feedback: **2027-04-1
 
 Each directory contains README, demo, retrospective and testing evidence templates. Keep production code and tests in the shared application structure. Preserve the [original planning snapshots](../releases/README.md) and existing URLs. Release acceptance lives under [release-1](../release-1/README.md).
 
+## Release 2 evidence
+
+- Iteration 6 column quality rules [design](../architecture/column-quality-rules.md)
+  and [contribution record](../individual-contributions/Al-Yousef-iteration-6.md).
+
 ## Completion tags
 
 | Milestone | Planned tag |
