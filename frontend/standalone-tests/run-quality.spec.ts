@@ -42,6 +42,13 @@ test("author a rule, preview its failing rows and read the saved run report", as
           node("sink", "sink.csv", { resource_ref: "outputs/checked.csv" }),
         ],
         edges: [edge("source", "gate"), edge("gate", "sink")],
+        layout: {
+          positions: {
+            source: { x: 0, y: 0 },
+            gate: { x: 350, y: 0 },
+            sink: { x: 700, y: 0 },
+          },
+        },
       },
     },
   });
@@ -62,8 +69,8 @@ test("author a rule, preview its failing rows and read the saved run report", as
     .click();
   await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await page
-    .locator(".react-flow__node")
-    .filter({ hasText: "Quality Rules" })
+    .locator('.react-flow__node[data-id="gate"]')
+    .getByText("Quality Rules", { exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Add Quality Rules", exact: true }),
