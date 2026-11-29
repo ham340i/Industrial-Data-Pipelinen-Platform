@@ -17,10 +17,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.artifacts import register_published_artifacts, sink_format
+from app.blocks.context import BlockEvent
 from app.execution import ExecutionContext, Frame, StateEvent
 from app.execution.frames import FrameValues
 from app.metadata.database import Database
-from app.metadata.models import Run, RunBlock, RunEvent, utc_now
+from app.metadata.models import Run, RunBlock, RunEvent, RunQualityResult, utc_now
 from app.pipelines.models import PipelineDefinition
 from app.runs.redaction import redact
 
@@ -119,6 +120,31 @@ def recover_interrupted(db: Database) -> list[str]:
     return recovered
 
 
+def _quality_results(event: BlockEvent) -> Iterator[RunQualityResult]:
+    for position, result in enumerate(event.diagnostics):
+        if (
+            result.rule_id is None
+            or result.column is None
+            or result.on_failure is None
+            or result.passed_count is None
+            or result.failed_count is None
+        ):
+            continue
+        yield RunQualityResult(
+            run_id=event.run_id,
+            node_id=event.node_id,
+            position=position,
+            rule_id=result.rule_id,
+            kind=result.code,
+            column_name=result.column,
+            on_failure=result.on_failure,
+            status=result.status,
+            passed_count=result.passed_count,
+            failed_count=result.failed_count,
+            row_indices=list(result.row_indices),
+        )
+
+
 class RunRecorder:
     """Durable sink for one run. Create one recorder per execution."""
 
@@ -176,14 +202,7 @@ class RunRecorder:
             for block in run.blocks:
                 self._finish_block(block, context)
             for item in context.block_events:
-                self._append(
-                    session,
-                    level="warning" if item.event == "failed" else "info",
-                    kind="block",
-                    node_id=item.node_id,
-                    code=item.error_code,
-                    message=f"Block {item.block_id}@{item.version} {item.event}",
-                )
+                self._record_block_event(session, item)
             register_published_artifacts(
                 session,
                 self.run_id,
@@ -193,6 +212,23 @@ class RunRecorder:
             self._finish_run(session, run, context, cancelled)
             state = run.state
         return state
+
+    def _record_block_event(self, session: Session, event: BlockEvent) -> None:
+        if event.event == "quality":
+            session.add_all(_quality_results(event))
+        warning = event.event == "failed" or any(
+            item.status != "pass"
+            for item in event.diagnostics
+            if item.rule_id is not None
+        )
+        self._append(
+            session,
+            level="warning" if warning else "info",
+            kind="block",
+            node_id=event.node_id,
+            code=event.error_code,
+            message=f"Block {event.block_id}@{event.version} {event.event}",
+        )
 
     def abort(self, code: str, reason: str) -> None:
         """Close the run after an unexpected executor failure."""

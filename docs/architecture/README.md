@@ -6,6 +6,7 @@
 
 - [System architecture](system-architecture.md)
 - [Data flow](data-flow.md)
+- [Column quality rules](column-quality-rules.md)
 - [Deployment architecture](deployment-architecture.md)
 - [Architecture decision records](decisions/README.md)
 - [Artifact governance and bounded DuckDB queries](artifact-governance.md)
