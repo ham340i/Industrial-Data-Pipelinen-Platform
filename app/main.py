@@ -32,6 +32,7 @@ from app.preview.api import PreviewBoundaryMiddleware, router as preview_router
 from app.runs import recover_interrupted
 from app.runs.api import RunNotFound, router as runs_router
 from app.runs.scheduler import TimerScheduler, TimerShutdownTimedOut
+from app.schedules.api import router as schedules_router
 from app.schemas.errors import ApiError, ErrorEnvelope
 from app.schemas.health import HealthResponse
 from app.schemas.requests import ExampleRequest, ExampleResponse
@@ -167,6 +168,7 @@ app.include_router(blocks_router)
 app.include_router(preview_router)
 app.include_router(pipelines_router)
 app.include_router(validation_router)
+app.include_router(schedules_router)
 app.include_router(runs_router)
 app.include_router(artifacts_router)
 app.include_router(workspace_router)
@@ -233,6 +235,10 @@ async def validation_exception_handler(
             "schema_version 1 and well-formed nodes and edges. Remove "
             "credentials and machine paths from configuration."
             if request.url.path.endswith("/pipelines/validate")
+            else "Invalid schedule request. Send cron_expression, time_zone, "
+            "enabled and missed_run_policy (skip or run_once). Updates need at "
+            "least one of them; null is not accepted."
+            if "/schedules" in request.url.path
             else "Invalid pipeline request. Use schema_version 1, "
             "a name of 1–128 characters, "
             "unique node/edge IDs, an acyclic graph and finite layout positions. "

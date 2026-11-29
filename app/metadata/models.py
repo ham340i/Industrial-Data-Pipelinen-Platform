@@ -124,6 +124,32 @@ def reject_revision_update(
         raise ValueError("Persisted revisions are immutable; create a new revision")
 
 
+class Schedule(Base):
+    """When a pipeline should run. Times are wall-clock in ``time_zone`` (#152)."""
+
+    __tablename__ = "schedules"
+    __table_args__ = (
+        # Two identical schedules would run the same pipeline twice at once.
+        UniqueConstraint("pipeline_id", "cron_expression", "time_zone"),
+        CheckConstraint(
+            "missed_run_policy IN ('skip','run_once')", name="missed_run_policy"
+        ),
+        CheckConstraint("enabled IN (0, 1)", name="enabled"),
+        CheckConstraint("length(trim(cron_expression)) > 0", name="cron_expression"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    pipeline_id: Mapped[str] = mapped_column(
+        ForeignKey("pipelines.id", ondelete="RESTRICT"), index=True
+    )
+    cron_expression: Mapped[str] = mapped_column(String(255))
+    time_zone: Mapped[str] = mapped_column(String(64))
+    enabled: Mapped[bool]
+    missed_run_policy: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
 class WorkspaceBinding(Base):
     """Private runtime resolution data; never included in a portable definition."""
 
