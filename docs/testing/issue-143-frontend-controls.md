@@ -88,6 +88,27 @@ status text; it was corrected before the full passing check. The initial Node 22
 worker failure and the Windows teardown limitation were environment failures, not
 claimed passing runs.
 
+## Post-merge CI suppression repair
+
+Job [141662317612](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/actions/runs/46363040824/job/141662317612)
+failed at merged revision `7310283`. The merge brought in frontend-wide lint
+enforcement and an ESLint suppression baseline containing the old control
+violations. Lint rejected the unused suppressions before Vitest could produce
+its JUnit artifact. The local branch was fast-forwarded to that failing revision.
+
+Ran `eslint . --prune-suppressions --max-warnings 0`, then formatted the resulting
+JSON with Prettier to restore its required final newline. This removed 19 unused
+violation suppressions across the seven refactored controls, retaining nine
+still-used function-length suppressions elsewhere. Rules and CI artifact checks
+were not relaxed.
+
+Verification: `CI=true npm run check` passed lint, formatting, strict TypeScript,
+all 238 tests in 25 files, and the production build. Confirmed a freshly generated
+`frontend/test-results/vitest.xml` containing 238 tests, zero failures and zero
+errors. The log is in ignored `outputs/issue-143/ci-suppression-check.log`.
+Codex performed the pruning and local verification; a new remote CI run remains
+pending.
+
 ## Remaining delivery gates
 
 Compose browser coverage requires a running Docker daemon. Independent technical
