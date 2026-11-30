@@ -64,6 +64,7 @@ class CompiledExpression:
     dtype: DType
     nullable: bool
     invalid: pl.Expr | None = None
+    overflow: pl.Expr | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ class _TypedExpression:
     dtype: DType | None
     nullable: bool
     invalid: pl.Expr | None = None
+    overflow: pl.Expr | None = None
 
 
 def _character_position(source: str, line: int, byte_column: int) -> int:
@@ -96,6 +98,26 @@ def _combined_invalid(
 ) -> pl.Expr | None:
     checks = [
         value.invalid.fill_null(False) for value in values if value.invalid is not None
+    ]
+    if additional is not None:
+        checks.append(additional.fill_null(False))
+    if not checks:
+        return None
+
+    combined = checks[0]
+    for check in checks[1:]:
+        combined = combined | check
+    return combined
+
+
+def _combined_overflow(
+    values: tuple[_TypedExpression, ...],
+    additional: pl.Expr | None = None,
+) -> pl.Expr | None:
+    checks = [
+        value.overflow.fill_null(False)
+        for value in values
+        if value.overflow is not None
     ]
     if additional is not None:
         checks.append(additional.fill_null(False))
@@ -211,6 +233,7 @@ class _Compiler:
                 "boolean",
                 value.nullable,
                 value.invalid,
+                value.overflow,
             )
 
         if isinstance(node.op, ast.UAdd):
@@ -245,6 +268,7 @@ class _Compiler:
                 "string",
                 left.nullable or right.nullable,
                 _combined_invalid((left, right)),
+                _combined_overflow((left, right)),
             )
 
         left, right, dtype = self._numeric_pair(node, left, right)
@@ -289,6 +313,7 @@ class _Compiler:
             dtype,
             nullable,
             _combined_invalid((left, right)),
+            _combined_overflow((left, right)),
         )
 
     def _numeric_pair(
@@ -318,6 +343,7 @@ class _Compiler:
             dtype,
             value.nullable,
             value.invalid,
+            value.overflow,
         )
 
     def _checked_integer(
@@ -335,6 +361,7 @@ class _Compiler:
             "integer",
             nullable,
             _combined_invalid(operands, overflow),
+            _combined_overflow(operands, overflow),
         )
 
     @staticmethod
@@ -349,6 +376,7 @@ class _Compiler:
             "number",
             nullable,
             _combined_invalid(operands, non_finite),
+            _combined_overflow(operands),
         )
 
     def _boolean(self, node: ast.BoolOp, depth: int) -> _TypedExpression:
@@ -370,6 +398,7 @@ class _Compiler:
             "boolean",
             any(value.nullable for value in values),
             _combined_invalid(tuple(values)),
+            _combined_overflow(tuple(values)),
         )
 
     def _compare(self, node: ast.Compare, depth: int) -> _TypedExpression:
@@ -401,6 +430,7 @@ class _Compiler:
             "boolean",
             any(value.nullable for value in values),
             _combined_invalid(tuple(values)),
+            _combined_overflow(tuple(values)),
         )
 
     def _comparison_operands(
@@ -554,7 +584,13 @@ class _Compiler:
             if name == "is_null"
             else value.expression.is_not_null()
         )
-        return _TypedExpression(expression, "boolean", False, value.invalid)
+        return _TypedExpression(
+            expression,
+            "boolean",
+            False,
+            value.invalid,
+            value.overflow,
+        )
 
     def _coalesce(
         self,
@@ -591,6 +627,7 @@ class _Compiler:
             coalesce_dtype,
             all(value.nullable for value in arguments),
             _combined_invalid(tuple(arguments)),
+            _combined_overflow(tuple(arguments)),
         )
 
     def _string_unary(
@@ -628,6 +665,7 @@ class _Compiler:
             result_dtype,
             value.nullable,
             value.invalid,
+            value.overflow,
         )
 
     def _string_match(
@@ -656,6 +694,7 @@ class _Compiler:
             "boolean",
             text.nullable or fragment.nullable,
             _combined_invalid((text, fragment)),
+            _combined_overflow((text, fragment)),
         )
 
     def _concat(
@@ -676,6 +715,7 @@ class _Compiler:
             "string",
             any(value.nullable for value in arguments),
             _combined_invalid(tuple(arguments)),
+            _combined_overflow(tuple(arguments)),
         )
 
     def _replace(
@@ -697,6 +737,7 @@ class _Compiler:
             "string",
             any(value.nullable for value in arguments),
             _combined_invalid(tuple(arguments)),
+            _combined_overflow(tuple(arguments)),
         )
 
     def _date_diff(
@@ -721,6 +762,7 @@ class _Compiler:
             "integer",
             arguments[0].nullable or arguments[1].nullable,
             _combined_invalid(tuple(arguments)),
+            _combined_overflow(tuple(arguments)),
         )
 
     def _math_function(
@@ -752,6 +794,7 @@ class _Compiler:
                 value.dtype,
                 value.nullable,
                 value.invalid,
+                value.overflow,
             )
         if name == "round":
             if value.dtype == "number":
@@ -765,6 +808,7 @@ class _Compiler:
                 value.dtype,
                 value.nullable,
                 value.invalid,
+                value.overflow,
             )
         if name == "sqrt":
             expression = value.expression.sqrt()
@@ -788,6 +832,7 @@ class _Compiler:
             result_dtype,
             value.nullable,
             value.invalid,
+            value.overflow,
         )
 
     def _arity(
@@ -837,4 +882,5 @@ def compile_expression(source: str, schema: DataSchema) -> CompiledExpression:
         dtype=result.dtype,
         nullable=result.nullable,
         invalid=result.invalid,
+        overflow=result.overflow,
     )

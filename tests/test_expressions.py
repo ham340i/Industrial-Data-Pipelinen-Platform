@@ -135,6 +135,7 @@ def test_int64_boundary_values_without_overflow_are_preserved(tmp_path: Path):
     [
         'col("n") / 0 > 1.0',
         "sqrt(-1) > 1.0",
+        "floor(sqrt(-1))",
     ],
 )
 def test_non_finite_intermediate_is_rejected(
@@ -156,6 +157,24 @@ def test_non_finite_intermediate_is_rejected(
         )
 
     assert error.value.failure.code == "expression_evaluation_failed"
+
+
+def test_integer_overflow_inside_comparison_is_rejected(tmp_path: Path):
+    source = Table(
+        data_schema=DataSchema(
+            columns=(Column(name="n", dtype="integer"),),
+        ),
+        rows=({"n": 2**63 - 1},),
+    )
+
+    with pytest.raises(BlockError) as error:
+        DerivedColumn().run(
+            {"name": "result", "expression": 'col("n") + 1 > 0'},
+            {"table": (source,)},
+            BlockContext("nested-overflow-test", "derived", workspace_root=tmp_path),
+        )
+
+    assert error.value.failure.code == "expression_overflow"
 
 
 def test_finite_comparison_preserves_null_propagation(tmp_path: Path):

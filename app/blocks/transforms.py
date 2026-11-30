@@ -411,14 +411,17 @@ class DerivedColumn(Block[DerivedColumnConfig]):
 
         try:
             frame = to_frame(table)
-            if compiled.invalid is not None:
-                invalid = frame.select(compiled.invalid.fill_null(False).any()).item()
-                if invalid and compiled.dtype == "integer":
+            if compiled.overflow is not None:
+                overflow = frame.select(compiled.overflow.fill_null(False).any()).item()
+                if overflow:
                     raise BlockError(
                         "expression_overflow",
                         "Integer expression result exceeds the Int64 range.",
                         field="expression",
                     )
+
+            if compiled.invalid is not None:
+                invalid = frame.select(compiled.invalid.fill_null(False).any()).item()
                 if invalid:
                     raise BlockError(
                         "expression_evaluation_failed",
