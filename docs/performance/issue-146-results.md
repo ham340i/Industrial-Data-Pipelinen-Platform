@@ -12,6 +12,7 @@ candidate/lazy comparison tracked by #148.
 
 - [Design, alternatives and reproduction](issue-146-harness.md).
 - [All raw observations, source/lock hashes and actual Docker settings](issue-146-results.json).
+- [Post-review Docker smoke evidence](issue-146-smoke-results.json).
 - [CI smoke and correctness tests](../../tests/test_execution_path_benchmark.py).
 
 Command: `python -m experiments.workloads.compare_paths` after building the
@@ -110,7 +111,8 @@ after its prerequisites merge.
 
 ## Local verification — November 29, 2026
 
-All 11 new tests pass. Ruff lint/format pass for all 130 configured source/test
+All 20 feature tests pass, including nine additional subprocess-argument
+rejection cases. Ruff lint/format pass for all 130 configured source/test
 files, explicit experiment lint/format passes and strict mypy passes for 130
 files; explicit experiment/test checking also passes with namespace-package
 bases enabled. All 45 repository-tool tests, release-plan validation,
@@ -124,6 +126,18 @@ executed test cases across the initial run and focused rerun; it is not claimed
 as a single clean full-suite invocation. No application/test change or disabled
 check was needed. The native Windows repository checker still flags two
 pre-existing Bash wrappers; hosted Linux repository CI remains required.
+
+After measurement, SonarCloud flagged CLI-to-subprocess argument propagation
+and two maintainability issues. Revision
+`2bd026337a5ec10c9e9c9886b83779628a52712e` returns only fixed allowlisted argument
+strings, separates driver orchestration/parity/reporting and simplifies an oracle
+conditional. No production code or measured executor/fixture/sink behavior
+changed. All 20 focused tests and a fresh two-path 1,000-row Docker smoke pass on
+that revision; its separate report records its own hashes. The original 18-run
+JSON intentionally preserves the originally measured revision/hashes rather
+than falsely relabeling old timings as new measurements. Hosted backend checks
+also passed on the initial PR head in a normal writable checkout; the final
+revision still requires fresh hosted CI and technical review.
 
 Commands: the reproduction and smoke/type-check commands in the design note,
 `python -m pytest -q -p no:cacheprovider`, `python -m pytest tests/test_logging_config.py -q`

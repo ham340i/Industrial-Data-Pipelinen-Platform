@@ -1,0 +1,279 @@
+{
+  "schema_version": 1,
+  "issue": 146,
+  "source_revision": "2bd026337a5ec10c9e9c9886b83779628a52712e",
+  "repeats": 1,
+  "rows": [
+    1000
+  ],
+  "paths": [
+    "table",
+    "frame_native"
+  ],
+  "runs": [
+    {
+      "input_rows": 1000,
+      "path": "table",
+      "status": "succeeded",
+      "execution_seconds": 0.18819991400005165,
+      "execution_peak_rss_mib": 124.5078125,
+      "worker_peak_rss_mib": 165.34375,
+      "input_rows_per_second": 5313.49870861113,
+      "graph_sha256": "f39862efbd1aed848165ba1b34c15371cbc588941aa80e260db97c5599fe57dc",
+      "limits": {
+        "max_nodes": 1000,
+        "max_edges": 10000,
+        "max_rows": 12000,
+        "max_cells": 48000
+      },
+      "events": [
+        [
+          "source",
+          "started",
+          null
+        ],
+        [
+          "source",
+          "succeeded",
+          null
+        ],
+        [
+          "select",
+          "started",
+          null
+        ],
+        [
+          "select",
+          "succeeded",
+          null
+        ],
+        [
+          "rename",
+          "started",
+          null
+        ],
+        [
+          "rename",
+          "succeeded",
+          null
+        ],
+        [
+          "filter",
+          "started",
+          null
+        ],
+        [
+          "filter",
+          "succeeded",
+          null
+        ],
+        [
+          "sink",
+          "started",
+          null
+        ],
+        [
+          "sink",
+          "succeeded",
+          null
+        ]
+      ],
+      "output_rows": 454,
+      "output_sha256": "27df38a81bf493cd5b74820261e7d77d3785c3d68d50ea811af88fca398d4ca3",
+      "output_schema": "id: int64\nreading: int64\nlabel: large_string",
+      "correctness": "passed",
+      "worker_seconds": 2.5292169589999958,
+      "os_child_peak_rss_mib": 173.9765625,
+      "environment": {
+        "python": "3.12.15",
+        "kernel": "5.15.167.4-microsoft-standard-WSL2",
+        "platform": "Linux",
+        "machine": "x86_64",
+        "logical_cpus": 12,
+        "polars_threads": "2",
+        "cpu_model": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+        "versions": {
+          "polars": "1.44.2",
+          "pyarrow": "25.0.1",
+          "pydantic": "2.13.5"
+        }
+      },
+      "container_seconds": 4.249155499972403,
+      "container_exit_code": 0,
+      "oom_killed": false,
+      "source_revision": "2bd026337a5ec10c9e9c9886b83779628a52712e",
+      "container_image_id": "sha256:3dca6c471dc43471b36f6c37ac5280cd90a9434c22fdb2f76816137da0f9b551",
+      "docker_constraints": {
+        "NanoCpus": 2000000000,
+        "Memory": 4294967296,
+        "MemorySwap": 4294967296,
+        "PidsLimit": 256,
+        "NetworkMode": "none"
+      },
+      "repeat": 1
+    },
+    {
+      "input_rows": 1000,
+      "path": "frame_native",
+      "status": "succeeded",
+      "execution_seconds": 0.05363675300009163,
+      "execution_peak_rss_mib": 120.2265625,
+      "worker_peak_rss_mib": 161.90625,
+      "input_rows_per_second": 18643.932454268655,
+      "graph_sha256": "f39862efbd1aed848165ba1b34c15371cbc588941aa80e260db97c5599fe57dc",
+      "limits": {
+        "max_nodes": 1000,
+        "max_edges": 10000,
+        "max_rows": 12000,
+        "max_cells": 48000
+      },
+      "events": [
+        [
+          "source",
+          "started",
+          null
+        ],
+        [
+          "source",
+          "succeeded",
+          null
+        ],
+        [
+          "select",
+          "started",
+          null
+        ],
+        [
+          "select",
+          "succeeded",
+          null
+        ],
+        [
+          "rename",
+          "started",
+          null
+        ],
+        [
+          "rename",
+          "succeeded",
+          null
+        ],
+        [
+          "filter",
+          "started",
+          null
+        ],
+        [
+          "filter",
+          "succeeded",
+          null
+        ],
+        [
+          "sink",
+          "started",
+          null
+        ],
+        [
+          "sink",
+          "succeeded",
+          null
+        ]
+      ],
+      "output_rows": 454,
+      "output_sha256": "27df38a81bf493cd5b74820261e7d77d3785c3d68d50ea811af88fca398d4ca3",
+      "output_schema": "id: int64\nreading: int64\nlabel: large_string",
+      "correctness": "passed",
+      "worker_seconds": 2.871568826999919,
+      "os_child_peak_rss_mib": 170.0625,
+      "environment": {
+        "python": "3.12.15",
+        "kernel": "5.15.167.4-microsoft-standard-WSL2",
+        "platform": "Linux",
+        "machine": "x86_64",
+        "logical_cpus": 12,
+        "polars_threads": "2",
+        "cpu_model": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+        "versions": {
+          "polars": "1.44.2",
+          "pyarrow": "25.0.1",
+          "pydantic": "2.13.5"
+        }
+      },
+      "container_seconds": 4.771668599976692,
+      "container_exit_code": 0,
+      "oom_killed": false,
+      "source_revision": "2bd026337a5ec10c9e9c9886b83779628a52712e",
+      "container_image_id": "sha256:3dca6c471dc43471b36f6c37ac5280cd90a9434c22fdb2f76816137da0f9b551",
+      "docker_constraints": {
+        "NanoCpus": 2000000000,
+        "Memory": 4294967296,
+        "MemorySwap": 4294967296,
+        "PidsLimit": 256,
+        "NetworkMode": "none"
+      },
+      "repeat": 1
+    }
+  ],
+  "summary": {
+    "1000/table": {
+      "attempts": 1,
+      "succeeded": 1,
+      "failures": [],
+      "metrics": {
+        "execution_seconds": {
+          "min": 0.18819991400005165,
+          "median": 0.18819991400005165,
+          "max": 0.18819991400005165
+        },
+        "execution_peak_rss_mib": {
+          "min": 124.5078125,
+          "median": 124.5078125,
+          "max": 124.5078125
+        },
+        "os_child_peak_rss_mib": {
+          "min": 173.9765625,
+          "median": 173.9765625,
+          "max": 173.9765625
+        },
+        "input_rows_per_second": {
+          "min": 5313.49870861113,
+          "median": 5313.49870861113,
+          "max": 5313.49870861113
+        }
+      }
+    },
+    "1000/frame_native": {
+      "attempts": 1,
+      "succeeded": 1,
+      "failures": [],
+      "metrics": {
+        "execution_seconds": {
+          "min": 0.05363675300009163,
+          "median": 0.05363675300009163,
+          "max": 0.05363675300009163
+        },
+        "execution_peak_rss_mib": {
+          "min": 120.2265625,
+          "median": 120.2265625,
+          "max": 120.2265625
+        },
+        "os_child_peak_rss_mib": {
+          "min": 170.0625,
+          "median": 170.0625,
+          "max": 170.0625
+        },
+        "input_rows_per_second": {
+          "min": 18643.932454268655,
+          "median": 18643.932454268655,
+          "max": 18643.932454268655
+        }
+      }
+    }
+  },
+  "source_sha256": {
+    "execution_paths.py": "2964496117d4b5a7f4206e155bdfc1e1cfefde0e172582ec01894f721a907f01",
+    "compare_paths.py": "9be8a7b980c7f6e196c3c0eb562dec4709290ae8e48a41d6f8bb61fcb746efac"
+  },
+  "lock_sha256": "5f558dbf5cc601c1b09c105e1260eb26c5163e4ca7d99b3870f944828d24e998",
+  "all_correct": true
+}

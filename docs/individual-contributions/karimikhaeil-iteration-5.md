@@ -23,6 +23,7 @@ Stakeholder demonstration to Taconics and stakeholder approval remain pending.
 AI-assisted files: `experiments/workloads/execution_paths.py`,
 `experiments/workloads/compare_paths.py`, `tests/test_execution_path_benchmark.py`,
 the experiment README, performance design/results/Wiki and this contribution
-record. Codex generated the code and ran the recorded checks at Karim's
+record, including the separate post-review smoke JSON. Codex generated the code
+and ran the recorded checks at Karim's
 direction. No separate personal implementation/verification by Karim, reviewer
 approval or stakeholder signoff is claimed.
