@@ -52,7 +52,7 @@ def test_seven_and_zero_both_mean_sunday():
         ("0 0 0 * *", "Day of month value 0 is outside 1-31"),
         ("0 0 * 13 *", "Month value 13 is outside 1-12"),
         ("0 0 * * 8", "Day of week value 8 is outside 0-7"),
-        ("0 0 * * FRI-MON", "range 'FRI-MON' runs backwards"),
+        ("0 0 * * FRI-MON", "backwards. Use FRI-SAT,SUN-MON instead"),
         ("0 0 * FOO *", "Month value 'FOO' is not supported"),
         ("-1 * * * *", "Minute value '' is not supported"),
         ("1,,2 * * * *", "Minute value '' is not supported"),
@@ -83,6 +83,81 @@ def test_a_day_field_starting_with_a_star_restricts_the_other_one():
     assert both.matches_date(date(2026, 11, 9))  # Monday, odd day
     assert not both.matches_date(date(2026, 11, 2))  # Monday, even day
     assert not both.matches_date(date(2026, 11, 11))  # odd day, Wednesday
+
+
+@pytest.mark.parametrize(
+    "expression,both_days,only_one",
+    [
+        ("0 0 13 * */2", date(2026, 12, 13), [date(2026, 11, 13), date(2026, 12, 15)]),
+        ("0 0 */2 * 1", date(2026, 11, 9), [date(2026, 11, 2), date(2026, 11, 11)]),
+    ],
+)
+def test_a_stepped_star_is_unrestricted_so_both_day_fields_must_match(
+    expression: str, both_days: date, only_one: list[date]
+):
+    cron = parse_cron(expression)
+    assert cron.matches_date(both_days)
+    assert not any(cron.matches_date(day) for day in only_one)
+
+
+@pytest.mark.parametrize(
+    "index,backwards,parts,values",
+    [
+        (4, "FRI-SUN", "FRI-SAT,SUN", {5, 6, 0}),
+        (4, "SAT-MON", "SAT,SUN-MON", {6, 0, 1}),
+        (4, "5-1", "5-6,0-1", {5, 6, 0, 1}),
+        (4, "7-2", "0-2", {0, 1, 2}),
+        (4, "7-0", "0", {0}),
+        (1, "22-2", "22-23,0-2", {22, 23, 0, 1, 2}),
+        (3, "NOV-JAN", "NOV-DEC,JAN", {11, 12, 1}),
+    ],
+)
+def test_backwards_ranges_suggest_parts_that_mean_the_same(
+    index: int, backwards: str, parts: str, values: set[int]
+):
+    fields = ["0", "0", "*", "*", "*"]
+    fields[index] = backwards
+    with pytest.raises(CronError, match=f"Use {parts} instead"):
+        parse_cron(" ".join(fields))
+
+    fields[index] = parts
+    cron = parse_cron(" ".join(fields))
+    assert (cron.minutes, cron.hours, cron.days, cron.months, cron.weekdays)[
+        index
+    ] == values
+
+
+def test_a_backwards_range_with_a_step_gets_no_suggestion():
+    with pytest.raises(CronError, match="runs backwards\\.$"):
+        parse_cron("0 0 * * FRI-MON/2")
+
+
+@pytest.mark.parametrize(
+    "left,right",
+    [
+        ("0 9 * * 1-5", "0 9 * * MON-FRI"),
+        ("0 9 * * 1-5", "0 9 * * FRI,MON,TUE-THU,MON"),
+        ("*/15 * * * *", "0,15,30,45 0-23 1-31 JAN-DEC 0-6"),
+        ("0 0 * * 0", "0 0 * * 7"),
+        ("0 0 1-31 * MON", "0 0 * * *"),
+        ("0 0 */2 * *", "0 0 1-31/2 * *"),
+    ],
+)
+def test_equivalent_expressions_have_equal_timing(left: str, right: str):
+    assert parse_cron(left).timing == parse_cron(right).timing
+
+
+@pytest.mark.parametrize(
+    "left,right",
+    [
+        ("0 9 * * 1-5", "0 9 * * 1-6"),
+        ("0 0 13 * FRI", "0 0 * * FRI"),
+        # Same numbers, but */2 makes both fields match instead of either.
+        ("0 0 */2 * MON", "0 0 1-31/2 * MON"),
+    ],
+)
+def test_different_expressions_have_different_timing(left: str, right: str):
+    assert parse_cron(left).timing != parse_cron(right).timing
 
 
 def test_next_run_is_strictly_after_the_given_moment():

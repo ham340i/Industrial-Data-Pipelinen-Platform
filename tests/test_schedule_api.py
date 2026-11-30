@@ -218,6 +218,92 @@ def test_duplicate_timing_conflicts_even_when_spelled_differently(
     assert client.get(f"{url}/{second['id']}").json() == second
 
 
+def test_equivalent_timing_conflicts_and_keeps_the_typed_text(
+    client: TestClient, url: str
+):
+    first = create(client, url, cron_expression="0 9 * * MON-FRI").json()
+    assert first["cron_expression"] == "0 9 * * MON-FRI"
+
+    duplicate = create(client, url, cron_expression="0 9 * * 1-5")
+    assert duplicate.status_code == 409
+    assert error_code(duplicate) == "schedule_conflict"
+    # The same wall-clock time in another zone is a different moment.
+    other = create(client, url, cron_expression="0 9 * * 1-5", time_zone="UTC")
+    assert other.status_code == 201
+
+    moved = client.patch(
+        f"{url}/{other.json()['id']}", json={"time_zone": "America/Toronto"}
+    )
+    assert moved.status_code == 409
+    assert client.get(url).json()["items"] == [first, other.json()]
+
+
+def test_a_schedule_may_be_respelled_without_conflicting_with_itself(
+    client: TestClient, url: str
+):
+    created = create(client, url, cron_expression="0 9 * * 1-5").json()
+
+    response = client.patch(
+        f"{url}/{created['id']}", json={"cron_expression": "0 9 * * MON-FRI"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["cron_expression"] == "0 9 * * MON-FRI"
+
+
+def test_equivalent_timing_is_allowed_on_another_pipeline(
+    client: TestClient, bench: Workbench, url: str
+):
+    create(client, url, cron_expression="0 9 * * 1-5")
+    sibling = bench.save(linear(node("only", "trigger.manual")))
+
+    response = create(
+        client,
+        f"{bench.pipelines}/{sibling}/schedules",
+        cron_expression="0 9 * * MON-FRI",
+    )
+
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize(
+    "stored,problem",
+    [("0 0 31 2 *", "never_runs"), ("not cron", "timing_unavailable")],
+)
+def test_unusable_stored_expressions_are_reported_without_blocking_others(
+    client: TestClient,
+    url: str,
+    caplog: pytest.LogCaptureFixture,
+    stored: str,
+    problem: str,
+):
+    """Create refuses these, but a row can predate a rule or be edited directly."""
+    created = create(client, url).json()
+    with cast(Database, app.state.database).transaction(write=True) as session:
+        schedule = session.get(Schedule, created["id"])
+        assert schedule is not None
+        schedule.cron_expression = stored
+
+    with caplog.at_level(logging.WARNING):
+        body = client.get(f"{url}/{created['id']}").json()
+    assert body["problem"] == problem
+    assert body["next_run_at"] is None
+    assert created["id"] in caplog.text
+
+    assert create(client, url, cron_expression="0 9 * * *").status_code == 201
+    disabled = client.patch(f"{url}/{created['id']}", json={"enabled": False})
+    assert disabled.json()["problem"] is None
+
+
+def test_api_documentation_says_the_missed_run_policy_is_stored_only(
+    client: TestClient,
+):
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    for name in ("ScheduleCreate", "ScheduleUpdate", "ScheduleResponse"):
+        field = schemas[name]["properties"]["missed_run_policy"]
+        assert "Stored only" in field["description"]
+
+
 def test_schedules_are_not_reachable_through_another_project_or_pipeline(
     client: TestClient, bench: Workbench, url: str, pipeline_id: str
 ):

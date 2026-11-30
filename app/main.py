@@ -217,6 +217,38 @@ async def workspace_exception_handler(
     )
 
 
+def invalid_request_message(path: str) -> str:
+    """Fixed guidance per route; never echoes the rejected payload."""
+    if path.endswith("/pipelines/preview"):
+        return (
+            "Invalid preview request. Select a node and tabular output "
+            "in a semantic graph "
+            "of at most 100 nodes and 200 connections. Row limits are 1-1000 and cell "
+            "limits are 1-10000. Remove layout, credentials and machine paths."
+        )
+    if path.endswith("/pipelines/validate"):
+        return (
+            "Invalid validation request. Send a definition object with "
+            "schema_version 1 and well-formed nodes and edges. Remove "
+            "credentials and machine paths from configuration."
+        )
+    if "/schedules" in path:
+        return (
+            "Invalid schedule request. Send cron_expression, time_zone, "
+            "enabled and missed_run_policy (skip or run_once). Updates need at "
+            "least one of them; null is not accepted."
+        )
+    if "/pipelines" in path:
+        return (
+            "Invalid pipeline request. Use schema_version 1, "
+            "a name of 1–128 characters, "
+            "unique node/edge IDs, an acyclic graph and finite layout positions. "
+            "Remove credentials and machine paths from configuration; "
+            "updates require an integer expected_revision."
+        )
+    return "The request body or parameters are invalid."
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(
     request: Request,
@@ -225,28 +257,7 @@ async def validation_exception_handler(
     return error_response(
         request=request,
         code="validation_error",
-        message=(
-            "Invalid preview request. Select a node and tabular output "
-            "in a semantic graph "
-            "of at most 100 nodes and 200 connections. Row limits are 1-1000 and cell "
-            "limits are 1-10000. Remove layout, credentials and machine paths."
-            if request.url.path.endswith("/pipelines/preview")
-            else "Invalid validation request. Send a definition object with "
-            "schema_version 1 and well-formed nodes and edges. Remove "
-            "credentials and machine paths from configuration."
-            if request.url.path.endswith("/pipelines/validate")
-            else "Invalid schedule request. Send cron_expression, time_zone, "
-            "enabled and missed_run_policy (skip or run_once). Updates need at "
-            "least one of them; null is not accepted."
-            if "/schedules" in request.url.path
-            else "Invalid pipeline request. Use schema_version 1, "
-            "a name of 1–128 characters, "
-            "unique node/edge IDs, an acyclic graph and finite layout positions. "
-            "Remove credentials and machine paths from configuration; "
-            "updates require an integer expected_revision."
-            if "/pipelines" in request.url.path
-            else "The request body or parameters are invalid."
-        ),
+        message=invalid_request_message(request.url.path),
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
     )
 

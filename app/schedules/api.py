@@ -30,6 +30,7 @@ from app.schemas.schedules import (
 )
 
 logger = logging.getLogger(__name__)
+TIMING = {"cron_expression", "time_zone"}
 router = APIRouter(
     prefix="/api/v1/projects/{project_id}/pipelines/{pipeline_id}/schedules",
     tags=["schedules"],
@@ -79,6 +80,9 @@ def describe(schedule: Schedule, now: datetime) -> ScheduleResponse:
             zone = time_zone(schedule.time_zone)
             due = next_run(parse_cron(schedule.cron_expression), zone, now)
             local = due.astimezone(zone) if due else None
+            if due is None:
+                logger.warning("Schedule %s never runs", schedule.id)
+                problem = "never_runs"
         except (CronError, UnknownTimeZone):
             # Time zone data differs between hosts; keep the list usable.
             logger.warning("Schedule %s timing cannot be read", schedule.id)
@@ -110,9 +114,32 @@ def owned(session: Session, pipeline_id: UUID, schedule_id: UUID) -> Schedule:
 def conflict() -> PipelineError:
     return PipelineError(
         "schedule_conflict",
-        "This pipeline already has a schedule with the same cron expression "
-        "and time zone.",
+        "This pipeline already has a schedule with the same timing and time zone.",
     )
+
+
+def refuse_same_timing(session: Session, schedule: Schedule) -> None:
+    """The unique constraint compares text; this compares meaning.
+
+    Callers hold SQLite's single write lock, so no other request can add an
+    equivalent schedule between this check and the commit.
+    """
+    wanted = parse_cron(schedule.cron_expression).timing
+    others = session.scalars(
+        select(Schedule).where(
+            Schedule.pipeline_id == schedule.pipeline_id,
+            Schedule.time_zone == schedule.time_zone,
+            Schedule.id != schedule.id,
+        )
+    )
+    for other in others:
+        try:
+            same = parse_cron(other.cron_expression).timing == wanted
+        except CronError:
+            logger.warning("Schedule %s timing cannot be read", other.id)
+            continue
+        if same:
+            raise conflict()
 
 
 @router.post("", response_model=ScheduleResponse, status_code=201)
@@ -133,6 +160,7 @@ def create_schedule(
             )
             session.add(schedule)
             session.flush()
+            refuse_same_timing(session, schedule)
             result = describe(schedule, now)
     except IntegrityError:
         raise conflict() from None
@@ -190,6 +218,8 @@ def update_schedule(
             schedule = owned(session, pipeline_id, schedule_id)
             apply_changes(schedule, changes, now)
             session.flush()
+            if TIMING & changes.keys():
+                refuse_same_timing(session, schedule)
             result = describe(schedule, now)
     except IntegrityError:
         raise conflict() from None
@@ -204,7 +234,7 @@ def apply_changes(
     zone_name = str(changes.get("time_zone", schedule.time_zone))
     # Disabling must work even when stored timing can no longer be read.
     turning_on = changes.get("enabled") is True
-    if turning_on or {"cron_expression", "time_zone"} & changes.keys():
+    if turning_on or TIMING & changes.keys():
         expression = checked_timing(expression, zone_name, now)
     wanted = {**changes, "cron_expression": expression}
     if any(getattr(schedule, name) != value for name, value in wanted.items()):

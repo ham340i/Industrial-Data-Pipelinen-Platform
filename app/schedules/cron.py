@@ -53,7 +53,8 @@ class _Field:
         else:
             low = high = self.number(body)
         if low > high:
-            raise CronError(f"{self.label} range '{body}' runs backwards.")
+            hint = "" if slash else f" Use {self.split(first, last)} instead."
+            raise CronError(f"{self.label} range '{body}' runs backwards.{hint}")
         if not slash:
             return range(low, high + 1)
         if body != "*" and not dash:
@@ -61,6 +62,20 @@ class _Field:
         if not _NUMBER.fullmatch(step_text) or int(step_text) == 0:
             raise CronError(f"{self.label} step '{step_text}' must be 1 or more.")
         return range(low, high + 1, int(step_text))
+
+    def split(self, first: str, last: str) -> str:
+        """A backwards range as two forward parts: FRI-SUN is FRI-SAT,SUN."""
+        # Day of week also accepts 7; names stop at Saturday.
+        top = self.low + len(self.names) - 1 if self.names else self.high
+        if self.number(first) > top:
+            first = str(self.low)  # 7 is Sunday, the first day
+            return f"{first}-{last}" if first != last else first
+        named = first in self.names
+        end = self.names[-1] if named else str(top)
+        start = self.names[0] if named else str(self.low)
+        head = first if self.number(first) == top else f"{first}-{end}"
+        tail = last if self.number(last) == self.low else f"{start}-{last}"
+        return f"{head},{tail}"
 
     def values(self, text: str) -> frozenset[int]:
         return frozenset(value for item in text.split(",") for value in self.part(item))
@@ -89,8 +104,21 @@ class CronExpression:
     def every_hour(self) -> bool:
         return len(self.hours) == 24
 
+    @property
+    def timing(self) -> tuple[object, ...]:
+        """Equal for expressions that mean the same, however they are written."""
+        days, weekdays, either = self.days, self.weekdays, self.either_day
+        if either and (len(days) == 31 or len(weekdays) == 7):
+            # One of them always matches, so both fields mean every day.
+            days, weekdays, either = frozenset(range(1, 32)), frozenset(range(7)), False
+        return self.minutes, self.hours, self.months, days, weekdays, either
+
     def matches_date(self, day: date) -> bool:
-        """Standard cron: two restricted day fields match when either one does."""
+        """Standard cron: two restricted day fields match when either one does.
+
+        As in Vixie cron, a field that starts with ``*`` is not restricted for
+        this choice, even with a step such as ``*/2``; then both must match.
+        """
         if day.month not in self.months:
             return False
         in_month = day.day in self.days
