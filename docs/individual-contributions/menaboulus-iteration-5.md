@@ -28,7 +28,7 @@ On `feature/152-schedule-storage`, each referencing #152.
 
 ## Tests
 
-84 new backend tests. Commands, results and limits: [verification record](../testing/issue-152-schedules.md).
+109 new backend tests. Commands, results and limits: [verification record](../testing/issue-152-schedules.md).
 
 ## Reviews
 

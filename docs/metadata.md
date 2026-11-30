@@ -33,7 +33,7 @@ Compose sets `LPS_METADATA_PATH=/var/lib/lps/metadata.sqlite3`. Its named `metad
 | `Project` | UUID string; owns pipelines and workspace bindings |
 | `Pipeline` | UUID string; unique name within a project |
 | `PipelineRevision` | UUID string; unique positive revision within a pipeline; immutable portable JSON |
-| `Schedule` | UUID string; cron expression, IANA time zone, enabled flag and missed-run policy for one pipeline; unique expression and zone per pipeline ([ADR-0007](architecture/decisions/ADR-0007-persistent-schedules.md)) |
+| `Schedule` | UUID string; cron expression, IANA time zone, enabled flag and missed-run policy for one pipeline; unique timing and zone per pipeline ([ADR-0007](architecture/decisions/ADR-0007-persistent-schedules.md)) |
 | `WorkspaceBinding` | UUID string; unique logical resource ID within a project; private local path and/or secret-provider reference |
 | `Run` | UUID string; references one exact revision; state, UTC timestamps and optional row count |
 | `BlockRegistryEntry` | Composite block ID/version; category index and public registry metadata |
