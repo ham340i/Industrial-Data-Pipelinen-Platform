@@ -26,6 +26,29 @@ TIMEOUT = 300
 logger = logging.getLogger(__name__)
 
 
+def row_argument(rows: int) -> str:
+    """Return only fixed subprocess arguments, never caller-supplied text."""
+    if type(rows) is not int:
+        raise ValueError("Unsupported benchmark row count")
+    if rows == 1000:
+        return "1000"
+    if rows == 50_000:
+        return "50000"
+    if rows == 150_000:
+        return "150000"
+    if rows == 2_000_000:
+        return "2000000"
+    raise ValueError("Unsupported benchmark row count")
+
+
+def path_argument(path: str) -> str:
+    if path == "table":
+        return "table"
+    if path == "frame_native":
+        return "frame_native"
+    raise ValueError("Unsupported benchmark execution path")
+
+
 def child_peak_rss() -> float:
     if sys.platform != "linux":
         raise RuntimeError("Child peak RSS requires Linux")
@@ -43,9 +66,9 @@ def supervise(rows: int, path: str) -> dict[str, Any]:
         "-m",
         "experiments.workloads.execution_paths",
         "--rows",
-        str(rows),
+        row_argument(rows),
         "--path",
-        path,
+        path_argument(path),
     ]
     started = perf_counter()
     try:
@@ -102,9 +125,9 @@ def docker_trial(rows: int, path: str, revision: str) -> dict[str, Any]:
         "experiments.workloads.compare_paths",
         "--supervise",
         "--rows",
-        str(rows),
+        row_argument(rows),
         "--path",
-        path,
+        path_argument(path),
     ]
     container = subprocess.check_output(command, text=True).strip()
     started = perf_counter()
@@ -220,29 +243,9 @@ def machine() -> dict[str, Any]:
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--supervise", action="store_true")
-    parser.add_argument("--rows", type=int, choices=(1000, *SIZES))
-    parser.add_argument("--path", choices=PATHS)
-    parser.add_argument("--repeats", type=int, choices=(1, 3, 5), default=3)
-    parser.add_argument("--smoke", action="store_true")
-    args = parser.parse_args()
-    if args.supervise:
-        if args.rows is None or args.path is None or sys.platform != "linux":
-            parser.error("Supervision requires a Linux worker, row size and path")
-        result = supervise(args.rows, args.path)
-        result["environment"] = machine()
-        print(json.dumps(result))
-        return
-    if args.rows is not None or args.path is not None:
-        parser.error("Host runs use all requested sizes; use --smoke for a small check")
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    revision = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-    ).strip()
-    sizes = (1000,) if args.smoke else SIZES
-    repeats = 1 if args.smoke else args.repeats
+def collect_trials(
+    sizes: tuple[int, ...], repeats: int, revision: str
+) -> list[dict[str, Any]]:
     runs = []
     for repeat in range(repeats):
         for rows in sizes:
@@ -251,6 +254,10 @@ def main() -> None:
                 result = docker_trial(rows, path, revision)
                 result["repeat"] = repeat + 1
                 runs.append(result)
+    return runs
+
+
+def verify_parity(runs: list[dict[str, Any]], sizes: tuple[int, ...]) -> None:
     for rows in sizes:
         passed = [
             r for r in runs if r["input_rows"] == rows and r["status"] == "succeeded"
@@ -259,8 +266,13 @@ def main() -> None:
             raise AssertionError("Output fingerprints differ across paths/repeats")
         if len({json.dumps(r["events"]) for r in passed}) > 1:
             raise AssertionError("Lifecycle events differ across paths/repeats")
+
+
+def report_for(sizes: tuple[int, ...], repeats: int, revision: str) -> dict[str, Any]:
+    runs = collect_trials(sizes, repeats, revision)
+    verify_parity(runs, sizes)
     files = ("execution_paths.py", "compare_paths.py")
-    report = {
+    return {
         "schema_version": 1,
         "issue": 146,
         "source_revision": revision,
@@ -282,6 +294,32 @@ def main() -> None:
             r["status"] == "succeeded" and r["correctness"] == "passed" for r in runs
         ),
     }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--supervise", action="store_true")
+    parser.add_argument("--rows", type=int, choices=(1000, *SIZES))
+    parser.add_argument("--path", choices=PATHS)
+    parser.add_argument("--repeats", type=int, choices=(1, 3, 5), default=3)
+    parser.add_argument("--smoke", action="store_true")
+    args = parser.parse_args()
+    if args.supervise:
+        if args.rows is None or args.path is None or sys.platform != "linux":
+            parser.error("Supervision requires a Linux worker, row size and path")
+        result = supervise(args.rows, args.path)
+        result["environment"] = machine()
+        print(json.dumps(result))
+        return
+    if args.rows is not None or args.path is not None:
+        parser.error("Host runs use all requested sizes; use --smoke for a small check")
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+    ).strip()
+    report = report_for(
+        (1000,) if args.smoke else SIZES, 1 if args.smoke else args.repeats, revision
+    )
     sys.stdout.write(json.dumps(report, indent=2) + "\n")
     if not report["all_correct"]:
         raise SystemExit(1)

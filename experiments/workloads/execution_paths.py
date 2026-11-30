@@ -176,11 +176,9 @@ def expected_rows(rows: int) -> Iterator[tuple[int, int, str | None]]:
     for identity in range(rows):
         reading = identity % 101 - 50
         if identity % 11 != 0 and reading >= 0:
-            label = (
-                None
-                if identity % 13 == 0
-                else ("vanne é" if identity % 2 == 0 else "pump")
-            )
+            label = None
+            if identity % 13 != 0:
+                label = "vanne é" if identity % 2 == 0 else "pump"
             yield (identity, reading, label)
 
 

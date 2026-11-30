@@ -9,7 +9,12 @@ import pytest
 
 from app.blocks.frames import Frame
 from app.execution import ExecutionLimits, Executor
-from experiments.workloads.compare_paths import supervise, summary
+from experiments.workloads.compare_paths import (
+    path_argument,
+    row_argument,
+    supervise,
+    summary,
+)
 from experiments.workloads.execution_paths import (
     definition,
     expected_rows,
@@ -96,3 +101,15 @@ def test_failed_trials_do_not_produce_success_metrics():
     assert result["2000000/table"]["succeeded"] == 0
     assert result["2000000/table"]["metrics"] == {}
     assert result["2000000/table"]["failures"] == ["timeout"]
+
+
+@pytest.mark.parametrize("value", ["1000", "--help", -1, True, 2_000_001])
+def test_subprocess_size_rejects_nonallowlisted_values(value: Any):
+    with pytest.raises(ValueError):
+        row_argument(value)
+
+
+@pytest.mark.parametrize("value", ["--help", "table --rows 2000000", "lazy", ""])
+def test_subprocess_path_rejects_nonallowlisted_values(value: str):
+    with pytest.raises(ValueError):
+        path_argument(value)
