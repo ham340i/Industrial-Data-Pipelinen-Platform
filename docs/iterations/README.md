@@ -35,6 +35,10 @@ Final Group Presentation, Peer Evaluations and Stakeholder Feedback: **2027-04-1
 
 Each directory contains README, demo, retrospective and testing evidence templates. Keep production code and tests in the shared application structure. Preserve the [original planning snapshots](../releases/README.md) and existing URLs. Release acceptance lives under [release-1](../release-1/README.md).
 
+Iteration 5 actual local work: [frontend control refactoring (#143)](iteration-5/README.md).
+This records implementation and verification, with external review and acceptance
+still pending.
+
 ## Completion tags
 
 | Milestone | Planned tag |

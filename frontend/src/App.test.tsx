@@ -7,6 +7,7 @@ import { delay, http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import { server, healthUrl } from "./test/server";
+import { useEditorStore } from "./state/editor";
 
 function renderApp(route = "/") {
   const client = new QueryClient({
@@ -22,6 +23,35 @@ function renderApp(route = "/") {
 }
 
 describe("workbench", () => {
+  it("keeps text typed before the workspace setting loads", async () => {
+    let release = () => {};
+    const loaded = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("http://127.0.0.1:8000/api/v1/settings/workspace", async () => {
+        await loaded;
+        return HttpResponse.json({
+          root_path: "C:/synthetic-workspace",
+          source: "application",
+          ready: true,
+          message: "Ready",
+          allowed_roots: [],
+        });
+      }),
+    );
+    renderApp("/projects");
+    const input = screen.getByRole("textbox", { name: "Project name" });
+    try {
+      await userEvent.type(input, "Early project");
+    } finally {
+      release();
+    }
+    await waitFor(() =>
+      expect(useEditorStore.getState().workspaceLoaded).toBe(true),
+    );
+    expect(screen.getByRole("textbox", { name: "Project name" })).toHaveValue(
+      "Early project",
+    );
+  });
   it("shows loading before a successful health response", async () => {
     server.use(
       http.get(healthUrl, async () => {

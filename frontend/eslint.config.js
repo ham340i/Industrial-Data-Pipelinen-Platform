@@ -14,4 +14,19 @@ export default tseslint.config(
     plugins: { "react-hooks": hooks },
     rules: hooks.configs.recommended.rules,
   },
+  {
+    // Issue #143: enforce the refactored controls and their extracted modules.
+    files: [
+      "src/{RunControls,PipelineControls,WorkspaceSettings,RunMonitor,Projects,PreviewPanel,Canvas}.tsx",
+      "src/state/{useRunExecution,usePipelineControls,useWorkspaceSettings,useRunHistory,useProjects}.ts",
+      "src/{canvas,preview}/**/*.{ts,tsx}",
+    ],
+    rules: {
+      complexity: ["error", 15],
+      "max-lines-per-function": [
+        "error",
+        { max: 50, skipBlankLines: true, skipComments: true },
+      ],
+    },
+  },
 );

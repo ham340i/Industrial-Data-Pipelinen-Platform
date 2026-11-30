@@ -15,6 +15,8 @@ import { assertPublic } from "../configuration/schema";
 
 interface EditorState {
   workspaceKey: string | null;
+  workspaceLoaded: boolean;
+  workspaceEpoch: number;
   switchWorkspace: (root: string | null, retainDraft?: boolean) => void;
   pipelineId: string | null;
   revision: number | null;
@@ -52,6 +54,8 @@ export function fingerprint(
 }
 const initialState = {
   workspaceKey: null as string | null,
+  workspaceLoaded: false,
+  workspaceEpoch: 0,
   pipelineId: null,
   revision: null,
   savedFingerprint: null,
@@ -75,6 +79,9 @@ export const useEditorStore = create<EditorState>((set) => ({
   ...initialState,
   switchWorkspace: (workspaceKey, retainDraft = false) =>
     set((state) => {
+      // Initial discovery adopts the workspace without discarding early input (#119).
+      if (!state.workspaceLoaded)
+        return { workspaceKey, workspaceLoaded: true };
       if (state.workspaceKey === workspaceKey) return state;
       workspaceDrafts.set(state.workspaceKey, {
         ...initialState,
@@ -87,6 +94,8 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         ...restored,
         workspaceKey,
+        workspaceLoaded: true,
+        workspaceEpoch: state.workspaceEpoch + 1,
         busy: false,
         generation: state.generation + 1,
       };
@@ -134,6 +143,8 @@ export const useEditorStore = create<EditorState>((set) => ({
         : {
             ...initialState,
             workspaceKey: state.workspaceKey,
+            workspaceLoaded: state.workspaceLoaded,
+            workspaceEpoch: state.workspaceEpoch,
             projectId,
             generation: state.generation + 1,
           },
@@ -269,6 +280,8 @@ export const useEditorStore = create<EditorState>((set) => ({
         : {
             ...initialState,
             workspaceKey: state.workspaceKey,
+            workspaceLoaded: state.workspaceLoaded,
+            workspaceEpoch: state.workspaceEpoch,
             projectId: state.projectId,
             generation: state.generation + 1,
           },

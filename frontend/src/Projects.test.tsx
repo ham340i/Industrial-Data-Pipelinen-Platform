@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { server } from "./test/server";
 import { selectedProject, rememberProject } from "./state/projectSelection";
+import { useEditorStore } from "./state/editor";
 
 const url = "http://127.0.0.1:8000/api/v1/projects";
 const project = {
@@ -34,6 +35,38 @@ function detail() {
   );
 }
 describe("local projects", () => {
+  it("restores the saved project once the workspace setting loads", async () => {
+    const store = useEditorStore.getState();
+    store.switchWorkspace("C:/synthetic-workspace");
+    rememberProject(project.id);
+    store.reset();
+    detail();
+    let release = () => {};
+    const loaded = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("http://127.0.0.1:8000/api/v1/settings/workspace", async () => {
+        await loaded;
+        return HttpResponse.json({
+          root_path: "C:/synthetic-workspace",
+          source: "application",
+          ready: true,
+          message: "Ready",
+          allowed_roots: [],
+        });
+      }),
+    );
+    renderApp("/builder");
+    try {
+      expect(
+        screen.getByRole("textbox", { name: "Draft pipeline name" }),
+      ).toBeVisible();
+    } finally {
+      release();
+    }
+    expect(
+      await screen.findByText("Project: Synthetic inspection"),
+    ).toBeVisible();
+  });
   it("clears a missing saved project even when old metadata is cached", async () => {
     detail();
     const { queryClient } = renderApp(`/projects/${project.id}/builder`);
