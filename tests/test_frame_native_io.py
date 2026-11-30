@@ -137,7 +137,8 @@ def write_both(
     by_table = block.run({"resource_ref": f"out/t{suffix}"}, tables, ctx)
     by_frame = block.run_frames({"resource_ref": f"out/f{suffix}"}, frames, ctx)
     artifact_t, artifact_f = by_table["artifact"][0], to_tables(by_frame)["artifact"][0]
-    assert isinstance(artifact_t, Table) and isinstance(artifact_f, Table)
+    assert isinstance(artifact_t, Table)
+    assert isinstance(artifact_f, Table)
     assert artifact_t.rows[0]["row_count"] == artifact_f.rows[0]["row_count"]
     assert artifact_t.rows[0]["schema_json"] == artifact_f.rows[0]["schema_json"]
     return root / f"out/t{suffix}", root / f"out/f{suffix}", by_table

@@ -13,6 +13,7 @@ TABLE_PORT = Port(
     name="table", data_schema=DataSchema(columns=(), allow_extra_columns=True)
 )
 DType = Literal["string", "integer", "number", "boolean"]
+SCHEMA_MISMATCH = "Data does not match the declared scalar schema."
 POLARS_TYPES: dict[DType, type[pl.DataType]] = {
     "string": pl.String,
     "integer": pl.Int64,
@@ -67,9 +68,7 @@ def as_frame(frame: pl.DataFrame, schema: DataSchema | None = None) -> Frame:
     schema = infer_schema(frame) if schema is None else schema
     names = [column.name for column in schema.columns]
     if frame.columns != names:
-        raise BlockError(
-            "schema_mismatch", "Data does not match the declared scalar schema."
-        )
+        raise BlockError("schema_mismatch", SCHEMA_MISMATCH)
     try:
         data = frame.cast(
             {c.name: POLARS_TYPES[c.dtype] for c in schema.columns}, strict=True
@@ -80,9 +79,7 @@ def as_frame(frame: pl.DataFrame, schema: DataSchema | None = None) -> Frame:
         ) from None
     result = Frame(data, schema)
     if frame_violation(result) is not None:
-        raise BlockError(
-            "schema_mismatch", "Data does not match the declared scalar schema."
-        )
+        raise BlockError("schema_mismatch", SCHEMA_MISMATCH)
     return result
 
 
@@ -97,9 +94,7 @@ def from_frame(frame: pl.DataFrame, schema: DataSchema | None = None) -> Table:
     except BlockError:
         raise
     except Exception:
-        raise BlockError(
-            "schema_mismatch", "Data does not match the declared scalar schema."
-        ) from None
+        raise BlockError("schema_mismatch", SCHEMA_MISMATCH) from None
 
 
 def _lossy(original: pl.Series, converted: pl.Series, kind: DType) -> pl.Series:
