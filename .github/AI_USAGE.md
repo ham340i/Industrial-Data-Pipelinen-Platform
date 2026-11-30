@@ -413,3 +413,9 @@ main's #105 now forwards it, and a test checks every accepted setting reaches
 Tool: Claude Code, used by ham340i. AI contribution: 50% or more AI-generated for `app/blocks/frames.py` (boundary checks), the frame path in `app/blocks/base.py`, the shared Select/Rename/Filter implementations in `app/blocks/transforms.py`, the executor change and `tests/test_frame_native_blocks.py`.
 
 Verification: the 1,141 existing backend tests pass unchanged; 33 new tests run every frame-native block through both paths on typed data with nulls, empty input and non-ASCII text and compare outputs, error codes and events; boundary tests reject wrong dtypes, nulls in non-nullable columns, NaN, infinity and column reordering; an executor test proves no Table conversion happens between frame-native nodes. Problems found while writing it: the first draft needed a `type: ignore` for control ports, replaced by an explicit check; a test built the pipeline with lists where the model requires tuples.
+
+## Frame-native Cast, Sort, Join and Aggregate (#133)
+
+Tool: Claude Code, used by ham340i. AI contribution: 50% or more AI-generated for the frame paths in `app/blocks/transforms.py` and `app/blocks/relational.py` and the added tests in `tests/test_frame_native_blocks.py`.
+
+Verification: the full backend suite passes unchanged; parity tests compare both paths for Cast, Sort, Join (every join mode and cardinality failure) and Aggregate (grouped, ungrouped, empty input, overflow). Problems found: the new frame boundary check rejected Aggregate output because Polars returns `count` as `UInt32`, caught by `test_integration_matrix.py`; results are now cast to their declared types. A first edit script cut the Join class out of `relational.py` by matching too wide a span; it was restored from git and redone with exact boundaries before any commit.
