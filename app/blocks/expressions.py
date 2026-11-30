@@ -180,10 +180,13 @@ class _Compiler:
         if column is None:
             self.fail(node, "Unknown column.")
         else:
+            expression = pl.selectors.by_name(column.name).as_expr()
+            invalid = ~expression.is_finite() if column.dtype == "number" else None
             return _TypedExpression(
-                pl.selectors.by_name(column.name).as_expr(),
+                expression,
                 column.dtype,
                 column.nullable,
+                invalid,
             )
 
     def _unary(self, node: ast.UnaryOp, depth: int) -> _TypedExpression:
@@ -221,11 +224,10 @@ class _Compiler:
             if value.dtype == "integer":
                 wide = -value.expression.cast(pl.Int128)
                 return self._checked_integer(wide, (value,), value.nullable)
-            return _TypedExpression(
+            return self._checked_number(
                 -value.expression,
-                value.dtype,
+                (value,),
                 value.nullable,
-                value.invalid,
             )
 
         self.fail(node, "Unary operator is not allowed.")
@@ -252,11 +254,10 @@ class _Compiler:
             expression = left.expression.cast(pl.Float64) / right.expression.cast(
                 pl.Float64
             )
-            return _TypedExpression(
+            return self._checked_number(
                 expression,
-                "number",
+                (left, right),
                 nullable,
-                _combined_invalid((left, right)),
             )
 
         if dtype == "integer":
@@ -281,6 +282,8 @@ class _Compiler:
         else:
             expression = left.expression % right.expression
 
+        if dtype == "number":
+            return self._checked_number(expression, (left, right), nullable)
         return _TypedExpression(
             expression,
             dtype,
@@ -332,6 +335,20 @@ class _Compiler:
             "integer",
             nullable,
             _combined_invalid(operands, overflow),
+        )
+
+    @staticmethod
+    def _checked_number(
+        expression: pl.Expr,
+        operands: tuple[_TypedExpression, ...],
+        nullable: bool,
+    ) -> _TypedExpression:
+        non_finite = ~expression.is_finite()
+        return _TypedExpression(
+            expression,
+            "number",
+            nullable,
+            _combined_invalid(operands, non_finite),
         )
 
     def _boolean(self, node: ast.BoolOp, depth: int) -> _TypedExpression:
@@ -472,10 +489,13 @@ class _Compiler:
         if column is None:
             self.fail(argument, "Unknown column.")
         else:
+            expression = pl.selectors.by_name(column.name).as_expr()
+            invalid = ~expression.is_finite() if column.dtype == "number" else None
             return _TypedExpression(
-                pl.selectors.by_name(column.name).as_expr(),
+                expression,
                 column.dtype,
                 column.nullable,
+                invalid,
             )
 
     def _replace_call(
@@ -721,6 +741,12 @@ class _Compiler:
                 value.nullable,
             )
         if name == "abs":
+            if value.dtype == "number":
+                return self._checked_number(
+                    value.expression.abs(),
+                    (value,),
+                    value.nullable,
+                )
             return _TypedExpression(
                 value.expression.abs(),
                 value.dtype,
@@ -728,6 +754,12 @@ class _Compiler:
                 value.invalid,
             )
         if name == "round":
+            if value.dtype == "number":
+                return self._checked_number(
+                    value.expression.round(),
+                    (value,),
+                    value.nullable,
+                )
             return _TypedExpression(
                 value.expression.round(),
                 value.dtype,
@@ -749,6 +781,8 @@ class _Compiler:
         else:
             self.fail(node, "Unknown function.")
 
+        if result_dtype == "number":
+            return self._checked_number(expression, (value,), value.nullable)
         return _TypedExpression(
             expression,
             result_dtype,

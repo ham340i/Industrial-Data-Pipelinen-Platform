@@ -130,6 +130,52 @@ def test_int64_boundary_values_without_overflow_are_preserved(tmp_path: Path):
     assert [row["result"] for row in result.rows] == [-(2**63), 2**63 - 1]
 
 
+@pytest.mark.parametrize(
+    "expression",
+    [
+        'col("n") / 0 > 1.0',
+        "sqrt(-1) > 1.0",
+    ],
+)
+def test_non_finite_intermediate_is_rejected(
+    expression: str,
+    tmp_path: Path,
+):
+    source = Table(
+        data_schema=DataSchema(
+            columns=(Column(name="n", dtype="integer", nullable=True),),
+        ),
+        rows=({"n": 5}, {"n": None}),
+    )
+
+    with pytest.raises(BlockError) as error:
+        DerivedColumn().run(
+            {"name": "result", "expression": expression},
+            {"table": (source,)},
+            BlockContext("non-finite-test", "derived", workspace_root=tmp_path),
+        )
+
+    assert error.value.failure.code == "expression_evaluation_failed"
+
+
+def test_finite_comparison_preserves_null_propagation(tmp_path: Path):
+    source = Table(
+        data_schema=DataSchema(
+            columns=(Column(name="n", dtype="integer", nullable=True),),
+        ),
+        rows=({"n": 5}, {"n": None}),
+    )
+
+    result = DerivedColumn().run(
+        {"name": "result", "expression": 'col("n") / 1 > 1.0'},
+        {"table": (source,)},
+        BlockContext("null-propagation-test", "derived", workspace_root=tmp_path),
+    )["table"][0]
+
+    assert isinstance(result, Table)
+    assert [row["result"] for row in result.rows] == [True, None]
+
+
 def test_quoted_column_names_are_selected_literally(tmp_path: Path):
     input_schema = DataSchema(
         columns=(
