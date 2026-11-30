@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Bounded CSV → selection → Parquet proof using the shared SDK and DAG."""
 
 from __future__ import annotations
