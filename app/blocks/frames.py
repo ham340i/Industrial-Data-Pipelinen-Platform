@@ -82,7 +82,7 @@ def to_tables(values: FrameValues) -> PortValues:
     }
 
 
-def _frame_violation(frame: Frame) -> str | None:
+def frame_violation(frame: Frame) -> str | None:
     """Return why ``frame`` breaks its declared schema, or None when it is valid."""
     data, columns = frame.data, frame.data_schema.columns
     expected = [(c.name, _DTYPES[c.dtype]) for c in columns]
@@ -103,7 +103,7 @@ def checked_frame(item: object, expected: DataSchema, code: str, field: str) -> 
     """Validate a frame at a port boundary and detach it from the caller's frame."""
     if not isinstance(item, Frame):
         raise BlockError(code, "Expected a table.", field=field)
-    reason = _frame_violation(item)
+    reason = frame_violation(item)
     if reason is not None:
         raise BlockError(code, reason, field=field)
     if not schemas_compatible(item.data_schema, expected):
