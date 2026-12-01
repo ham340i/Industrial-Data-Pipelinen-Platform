@@ -17,7 +17,6 @@ import {
   rememberProject,
   selectedProject,
 } from "./state/projectSelection";
-import { useEditorStore } from "./state/editor";
 
 export function BuilderEntry() {
   useEditorStore((state) => state.workspaceKey);
@@ -31,7 +30,6 @@ export function BuilderEntry() {
 export function ProjectWorkspace() {
   const workspaceKey = useEditorStore((state) => state.workspaceKey);
   const { projectId = "" } = useParams();
-  const workspaceKey = useEditorStore((s) => s.workspaceKey);
   const project = useProject(projectId);
   const missing =
     project.error instanceof ApiError && project.error.status === 404;

@@ -103,7 +103,6 @@ export const useEditorStore = create<EditorState>((set) => ({
         workspaceEpoch: state.workspaceEpoch + 1,
         busy: false,
         generation: state.generation + 1,
-        workspaceEpoch: state.workspaceEpoch + 1,
       };
     }),
   setBusy: (busy) => set({ busy }),

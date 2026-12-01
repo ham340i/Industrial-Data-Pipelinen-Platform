@@ -108,11 +108,34 @@ errors. The log is in ignored `outputs/issue-143/ci-suppression-check.log`.
 Codex performed the pruning and local verification; a new remote CI run remains
 pending.
 
+## December 1 merge declaration repair
+
+The preceding passing results describe earlier revisions. After merge commit
+`7e5d317`, [PR #164](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/164)
+failed lint and TypeScript checks because both merge parents supplied the same
+workspace declarations. Removed the duplicate `useEditorStore` import and
+`workspaceKey` declaration in `ProjectWorkspace.tsx`, and the duplicate
+`workspaceEpoch` property in `state/editor.ts`. The remaining workspace subscription,
+effect dependency and epoch increment retain the intended behavior.
+
+Verified locally with Node.js 24.22.3: `CI=true npm run check` passed lint,
+formatting, strict TypeScript, all 239 tests in 25 files, and the production build.
+The freshly generated `frontend/test-results/vitest.xml` reports 239 tests with
+zero failures and zero errors. The ignored log is
+`outputs/issue-143/merge-duplicate-check.log`. Repository checks, documentation
+checks and `git diff --check` also passed.
+
+The original failing CI run also reported missing test artifacts because lint or
+compilation stopped before tests ran. SonarCloud identified the duplicate
+`workspaceEpoch` property as the reliability issue failing its quality gate.
+Browser, Docker and remote SonarCloud checks have not been rerun locally for this
+repair; the new remote CI results remain pending.
+
 ## Remaining delivery gates
 
 Compose browser coverage requires a running Docker daemon. Independent technical
-review by the planned reviewer, remote CI, stakeholder status, commit/PR links and
-merge remain pending. No issue status or external service was changed.
+review by the planned reviewer, remote CI, stakeholder status and merge remain
+pending. No issue status was changed.
 
 AI contribution: 50% or more AI-generated. OpenAI Codex generated the refactor,
 regression cases and documentation and executed these checks after user approval.
