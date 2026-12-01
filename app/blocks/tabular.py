@@ -7,11 +7,13 @@ import polars as pl
 
 from app.blocks.contracts import Column, DataSchema, Port, Table
 from app.blocks.errors import BlockError
+from app.blocks.frames import Frame, frame_violation
 
 TABLE_PORT = Port(
     name="table", data_schema=DataSchema(columns=(), allow_extra_columns=True)
 )
 DType = Literal["string", "integer", "number", "boolean"]
+SCHEMA_MISMATCH = "Data does not match the declared scalar schema."
 POLARS_TYPES: dict[DType, type[pl.DataType]] = {
     "string": pl.String,
     "integer": pl.Int64,
@@ -39,26 +41,51 @@ def to_frame(table: Table) -> pl.DataFrame:
         ) from None
 
 
+def infer_schema(frame: pl.DataFrame) -> DataSchema:
+    """SDK schema for an undeclared frame; nullable where nulls are present."""
+    columns = []
+    for name, dtype in frame.schema.items():
+        kind = next((k for k, v in POLARS_TYPES.items() if v == dtype), None)
+        if kind is None:
+            if dtype.is_integer():
+                kind = "integer"
+            elif dtype.is_float():
+                kind = "number"
+            elif dtype == pl.Null:
+                kind = "string"
+            else:
+                raise BlockError(
+                    "unsupported_type", "Only SDK scalar columns are supported."
+                )
+        columns.append(
+            Column(name=name, dtype=kind, nullable=frame[name].null_count() > 0)
+        )
+    return DataSchema(columns=tuple(columns))
+
+
+def as_frame(frame: pl.DataFrame, schema: DataSchema | None = None) -> Frame:
+    """Frame-path counterpart of ``from_frame``: same inference and error codes."""
+    schema = infer_schema(frame) if schema is None else schema
+    names = [column.name for column in schema.columns]
+    if frame.columns != names:
+        raise BlockError("schema_mismatch", SCHEMA_MISMATCH)
+    try:
+        data = frame.cast(
+            {c.name: POLARS_TYPES[c.dtype] for c in schema.columns}, strict=True
+        )
+    except Exception:
+        raise BlockError(
+            "unsupported_value", "Values exceed the supported scalar type range."
+        ) from None
+    result = Frame(data, schema)
+    if frame_violation(result) is not None:
+        raise BlockError("schema_mismatch", SCHEMA_MISMATCH)
+    return result
+
+
 def from_frame(frame: pl.DataFrame, schema: DataSchema | None = None) -> Table:
     if schema is None:
-        columns = []
-        for name, dtype in frame.schema.items():
-            kind = next((k for k, v in POLARS_TYPES.items() if v == dtype), None)
-            if kind is None:
-                if dtype.is_integer():
-                    kind = "integer"
-                elif dtype.is_float():
-                    kind = "number"
-                elif dtype == pl.Null:
-                    kind = "string"
-                else:
-                    raise BlockError(
-                        "unsupported_type", "Only SDK scalar columns are supported."
-                    )
-            columns.append(
-                Column(name=name, dtype=kind, nullable=frame[name].null_count() > 0)
-            )
-        schema = DataSchema(columns=tuple(columns))
+        schema = infer_schema(frame)
     try:
         result = Table(data_schema=schema, rows=tuple(frame.to_dicts()))
         # The SDK integer domain is bounded by the processing engine's Int64.
@@ -67,9 +94,7 @@ def from_frame(frame: pl.DataFrame, schema: DataSchema | None = None) -> Table:
     except BlockError:
         raise
     except Exception:
-        raise BlockError(
-            "schema_mismatch", "Data does not match the declared scalar schema."
-        ) from None
+        raise BlockError("schema_mismatch", SCHEMA_MISMATCH) from None
 
 
 def _lossy(original: pl.Series, converted: pl.Series, kind: DType) -> pl.Series:

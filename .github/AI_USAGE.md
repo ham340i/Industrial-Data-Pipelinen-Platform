@@ -414,6 +414,14 @@ Tool: Claude Code, used by ham340i. AI contribution: 50% or more AI-generated fo
 
 Verification: the 1,141 existing backend tests pass unchanged; 33 new tests run every frame-native block through both paths on typed data with nulls, empty input and non-ASCII text and compare outputs, error codes and events; boundary tests reject wrong dtypes, nulls in non-nullable columns, NaN, infinity and column reordering; an executor test proves no Table conversion happens between frame-native nodes. Problems found while writing it: the first draft needed a `type: ignore` for control ports, replaced by an explicit check; a test built the pipeline with lists where the model requires tuples.
 
+## Frame-native Cast, Sort, Join and Aggregate (#133)
+
+Tool: Claude Code, used by ham340i. AI contribution: 50% or more AI-generated for the frame paths in `app/blocks/transforms.py` and `app/blocks/relational.py` and the added tests in `tests/test_frame_native_blocks.py`.
+
+Verification: the full backend suite passes unchanged; parity tests compare both paths for Cast, Sort, Join (every join mode and cardinality failure) and Aggregate (grouped, ungrouped, empty input, overflow). Problems found: the new frame boundary check rejected Aggregate output because Polars returns `count` as `UInt32`, caught by `test_integration_matrix.py`; results are now cast to their declared types. A first edit script cut the Join class out of `relational.py` by matching too wide a span; it was restored from git and redone with exact boundaries before any commit.
+
+The same Claude Code session made the CSV, JSON and Parquet sources and the CSV and Parquet sinks frame-native (`app/blocks/files.py`, `app/blocks/file_sinks.py`, `as_frame` and `infer_schema` in `app/blocks/tabular.py`) and wrote `tests/test_frame_native_io.py`: source parity with and without declared schemas, matching error codes, byte-identical CSV and schema-identical Parquet output, and a source-to-sink chain with no Table conversion. A fixture first used empty CSV cells as nulls; the CSV source's null marker is `NULL`, so the fixture was corrected (both paths had rejected it identically).
+
 ## Stored schedules (#152)
 
 Tool: Claude Code, used by menaboulus. AI contribution: 50% or more AI-generated for `app/schedules/__init__.py`, `app/schedules/cron.py`, `app/schedules/next_run.py`, `app/schedules/api.py`, `app/schemas/schedules.py`, `tests/test_schedule_cron.py`, `tests/test_schedule_api.py`, the `Schedule` model in `app/metadata/models.py`, migration `0007` and the schedule message in `app/main.py`. Claude Code also drafted ADR-0007 and the verification record. Pull request: [PR #157](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/157).
