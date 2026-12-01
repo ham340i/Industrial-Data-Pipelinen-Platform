@@ -3,7 +3,7 @@
 ## Issue #135: PostgreSQL connection setup (Iteration 5)
 
 December 1 follow-up: at the user's request, OpenAI Codex addressed Mena's six
-review findings with a socket deadline, SCRAM-only authentication, fixed error
+review findings with a driver wait deadline, SCRAM-only authentication, fixed error
 phrases, destination-environment refusal, a server-unavailable outcome and safe
 correlated logs. AI contribution: 50% or more AI-generated. Additional affected
 source files: `app/connections/deadline.py`, `app/connections/service.py`,

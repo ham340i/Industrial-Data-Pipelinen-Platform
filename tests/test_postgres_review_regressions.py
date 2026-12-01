@@ -1,10 +1,9 @@
 # AI contribution: 50% or more AI-generated
 """Mena's reproduced cases through real libpq and the HTTP boundary (#135)."""
 
-import socket
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from time import monotonic, sleep
+from time import monotonic
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -12,7 +11,6 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from app.connections.deadline import probe_deadline
 from app.connections.errors import ConnectionTestError, classify_failure
 from app.connections.service import probe_connection
 from app.schemas.connections import PostgresConnectionSettings
@@ -133,7 +131,7 @@ def test_destination_overrides_fail_before_driver_or_secret_access(
     monkeypatch.setenv(name, "synthetic-private-override")
     monkeypatch.delenv("LPS_SECRET_TEST_DB")
     connect = MagicMock()
-    monkeypatch.setattr("app.connections.service.psycopg.connect", connect)
+    monkeypatch.setattr("app.connections.service.ProbeConnection.connect", connect)
     response = client.post("/api/v1/connections/test", json=PAYLOAD)
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "postgres_environment_conflict"
@@ -152,7 +150,7 @@ def test_unknown_error_logs_only_type_state_and_correlation(
     def fail(**kwargs: Any) -> None:
         raise BrokenDriver(SYNTHETIC_SECRET + " private-host private-database")
 
-    monkeypatch.setattr("app.connections.service.psycopg.connect", fail)
+    monkeypatch.setattr("app.connections.service.ProbeConnection.connect", fail)
     response = client.post(
         "/api/v1/connections/test",
         json=PAYLOAD,
@@ -164,27 +162,3 @@ def test_unknown_error_logs_only_type_state_and_correlation(
     assert not any(record.exc_info for record in caplog.records)
     for private in (SYNTHETIC_SECRET, "private-host", "private-database"):
         assert private not in response.text + caplog.text
-
-
-def test_cancelled_deadline_keeps_driver_socket_open_and_cannot_fire_later():
-    first, second = socket.socketpair()
-    try:
-        with probe_deadline(first.fileno(), 0.1):
-            second.sendall(b"ok")
-            assert first.recv(2) == b"ok"
-        sleep(0.15)
-        second.sendall(b"still-open")
-        assert first.recv(10) == b"still-open"
-    finally:
-        first.close()
-        second.close()
-
-
-def test_deadline_interrupts_read_and_maps_to_timeout():
-    first, second = socket.socketpair()
-    try:
-        with pytest.raises(TimeoutError), probe_deadline(first.fileno(), 0.1):
-            first.recv(1)
-    finally:
-        first.close()
-        second.close()

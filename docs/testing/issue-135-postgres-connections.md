@@ -5,15 +5,16 @@
 Starting PR head: `fac8d20`. Mena's six review comments are reproduced and
 addressed by this follow-up. Tests use Python 3.12.10 and the repository's
 hash-pinned lock, psycopg/psycopg-binary 3.3.9 and bundled libpq 18.0.6.
-No dependency version or production CI gate is changed here.
+The declared psycopg minimum is 3.3.9, matching the existing hash-pinned lock and
+the bounded-wait adapter contract. No locked version or production CI gate changes.
 
-The focused run passes **110 tests**: the existing 84-case feature/logging run
-plus 26 review regressions. This includes real libpq against synthetic protocol
+The focused run passes **108 tests**: the existing 84-case feature/logging run
+plus 24 review regressions. This includes real libpq against synthetic protocol
 peers; it is not a claim that a local PostgreSQL service or Docker was available.
 
 | Review item | Change | Regression evidence |
 |---|---|---|
-| 1: session hangs after login | Three-second client deadline shuts down a duplicate socket reference and maps expiry to `postgres_timeout` | Four concurrent peers complete real SCRAM then remain silent; every worker times out and a fifth call is admitted. Normal timer cancellation leaves the original socket usable |
+| 1: session hangs after login | Three-second client deadline bounds the driver’s own waits, closes the session and maps expiry to `postgres_timeout` | Four concurrent peers complete real SCRAM then remain silent; every worker times out and a fifth call is admitted |
 | 2: server requests plaintext/MD5 | Explicit `require_auth=scram-sha-256` in every SSL mode | Real libpq rejects cleartext, MD5 and trust peers without sending a password message |
 | 3: names select error category | Remove quoted identifiers, match fixed phrases, prefer typed errors/SQLSTATE | Wire FATAL `28P01`/`3D000` cases with `timeout_reader`, `timeout_logs`, `sslmode_audit`; host/user/database name matrix |
 | 4: busy/starting server misreported | `postgres_unavailable` with a 503 and server-side recovery message | Actual wire `53300` and `57P03` refusals through the endpoint |
@@ -29,12 +30,23 @@ The API still does not promise a DNS/multi-address whole-request deadline.
 
 Commands: `python -m pytest -q tests/test_postgres_review_regressions.py tests/test_postgres_connections.py tests/test_postgres_connection_api.py tests/test_logging_config.py`;
 `python -m mypy`; `python -m ruff check`; `python -m ruff format --check`.
-The full local backend suite passed **1,483 tests**, with eight expected skips
-(four PostgreSQL-service cases and four Linux-only benchmark cases), in
-111.71 seconds. Strict typing passes all 151 source files, and Ruff lint/format
-pass. Repository, documentation, release-plan, repository-tool and whitespace
-checks are also run. Hosted final-revision results are linked from PR #165;
-no local Docker or PostgreSQL-service run is claimed.
+The final local backend suite passed **1,481 tests**, with eight expected skips
+(four unavailable PostgreSQL-service cases and four Linux-only benchmark cases),
+in 101.70 seconds. Hosted final-revision results are recorded in PR #165.
+Strict typing passes all 151 source files and Ruff lint/format pass.
+Repository, documentation, release-plan, repository-tool and whitespace checks
+are also run. No local Docker or PostgreSQL-service run is claimed.
+
+The first timer implementation (`155b58d`) passed 110 focused cases and the full
+local suite (1,483 passed, eight expected skips), plus Linux hosted checks. The
+Windows four-slot silent-session regression failed: shutting down a duplicate
+socket did not reliably wake libpq. The final adapter passes the remaining
+absolute budget to psycopg 3.3.9's own `Connection.wait(timeout=)` and closes on
+its internal timeout, with no cancellation round trip. The four-slot test and
+four-second assertion are unchanged. Two tests specific to the deleted timer
+were removed, leaving 108 focused cases. See the
+[locked driver contract](https://github.com/psycopg/psycopg/blob/3.3.9/psycopg/psycopg/connection.py#L479);
+revalidate the adapter on driver upgrades.
 
 Local tooling note: an initial mypy cache run failed internally; a fresh-cache
 run passed all 151 source files. Python imports also stalled while reading the

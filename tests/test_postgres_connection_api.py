@@ -2,8 +2,6 @@
 """Real HTTP boundary and non-disclosure checks for #135."""
 
 import logging
-import socket
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock
@@ -35,7 +33,7 @@ def test_underlying_driver_diagnostics_are_private_even_at_debug(
 
 
 @pytest.fixture
-def connect(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
+def connect(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.delenv("PGHOSTADDR", raising=False)
     monkeypatch.delenv("PGSERVICE", raising=False)
     driver = MagicMock()
@@ -44,14 +42,8 @@ def connect(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
     cursor.__enter__.return_value = cursor
     cursor.fetchone.return_value = (1,)
     monkeypatch.setenv("LPS_SECRET_TEST_DB", SYNTHETIC_SECRET)
-    monkeypatch.setattr("app.connections.service.psycopg.connect", driver)
-    first, second = socket.socketpair()
-    try:
-        driver.return_value.fileno.return_value = first.fileno()
-        yield driver
-    finally:
-        first.close()
-        second.close()
+    monkeypatch.setattr("app.connections.service.ProbeConnection.connect", driver)
+    return driver
 
 
 def test_success_has_only_public_status_and_no_persistence(

@@ -8,11 +8,11 @@ Mena reproduced six boundary issues on PR #165. Before implementing the fixes:
   when TLS is explicitly disabled for a disposable local server. Plain password,
   MD5 and unauthenticated/trust handshakes are refused. Do not silently fall back.
 - After login, give the constant query a three-second **client-side** deadline
-  in addition to the server's statement timeout. A timer shuts down a duplicated
-  reference to that connection's socket; this wakes blocked libpq reads even if
-  the server ignores cancellation or its own statement timeout. Cancel and join
-  the timer before closing the duplicate so it cannot affect a reused descriptor.
-  Normal cursor/connection cleanup stays authoritative. DNS and initial libpq
+  in addition to the server's statement timeout. A small `Connection` subclass
+  passes the remaining monotonic budget to the pinned driver's `wait(timeout=)`
+  on every operation. Convert its internal wait timeout to `TimeoutError` and
+  close that connection immediately on the same worker, without a cancellation
+  round trip, cross-thread socket shutdown or a timer. DNS and initial libpq
   multi-address connection attempts retain their separately documented limits.
 - Refuse nonempty `PGHOSTADDR` and `PGSERVICE` before network access. An explicit
   host does not override a separate host-address parameter; service-file defaults
@@ -28,6 +28,14 @@ Mena reproduced six boundary issues on PR #165. Before implementing the fixes:
   SCRAM before going silent, request forbidden auth methods, and send FATAL
   errors containing misleading identifiers. Keep the real PostgreSQL CI service
   tests as the successful authentication/query proof.
+
+The first timer-based approach passed macOS/Linux but the silent-session
+regression failed on Windows: shutdown of a duplicated socket did not reliably
+wake the driver. The final adapter uses psycopg 3.3.9's own bounded wait and
+converts its internal `_WaitTimeout`, as required by the
+[locked driver implementation](https://github.com/psycopg/psycopg/blob/3.3.9/psycopg/psycopg/connection.py#L479).
+Revalidate this adapter when upgrading psycopg. The four-slot regression and its
+four-second assertion are unchanged.
 
 The connection source in #123 must reuse these authentication, environment and
 deadline boundaries. Manual review and stakeholder acceptance are not inferred.

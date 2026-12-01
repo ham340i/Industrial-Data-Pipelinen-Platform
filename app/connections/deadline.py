@@ -1,58 +1,32 @@
 # AI contribution: 50% or more AI-generated
-"""Interrupt a silent PostgreSQL session without reusing its descriptor (#135)."""
+"""Bound the driver's own waits without a cancellation round trip (#135)."""
 
-from collections.abc import Iterator
-from contextlib import contextmanager
-from socket import SHUT_RDWR, socket
-from threading import Event, Timer
 from time import monotonic
+from typing import TypeVar
+
+import psycopg
+from psycopg.abc import PQGen
+
+Result = TypeVar("Result")
 
 
-def _duplicate_socket(fileno: int) -> socket:
-    borrowed = socket(fileno=fileno)
-    try:
-        return borrowed.dup()
-    finally:
-        # The original descriptor always remains owned by psycopg/libpq.
-        borrowed.detach()
+class ProbeConnection(psycopg.Connection[tuple[object, ...]]):
+    query_deadline: float | None = None
 
-
-def _interrupt(peer: socket, expired: Event) -> None:
-    expired.set()
-    try:
-        peer.shutdown(SHUT_RDWR)
-    except OSError:
-        # The peer may already have closed; the deadline outcome still applies.
-        return
-
-
-@contextmanager
-def probe_deadline(fileno: int, seconds: float) -> Iterator[None]:
-    """Bound post-login I/O, joining the timer before descriptor cleanup.
-
-    Shutdown wakes a blocked libpq read independently of server cooperation.
-    The duplicate refers to the same socket even if the driver closes its FD.
-    BaseException cancellation is preserved; ordinary errors after expiration
-    become a timeout without publishing the private driver diagnostic.
-    """
-    peer = _duplicate_socket(fileno)
-    expired = Event()
-    deadline = monotonic() + seconds
-    timer = Timer(seconds, _interrupt, args=(peer, expired))
-    timer.daemon = True
-    failure: Exception | None = None
-    try:
-        timer.start()
+    def wait(
+        self,
+        gen: PQGen[Result],
+        interval: float = 0.1,
+        timeout: float | None = None,
+    ) -> Result:
+        if self.query_deadline is not None:
+            remaining = max(0.0, self.query_deadline - monotonic())
+            timeout = remaining if timeout is None else min(timeout, remaining)
         try:
-            yield
-        except Exception as exc:
-            failure = exc
-    finally:
-        timer.cancel()
-        if timer.ident is not None:
-            timer.join()
-        peer.close()
-    if expired.is_set() or monotonic() >= deadline:
-        raise TimeoutError("PostgreSQL query deadline expired") from None
-    if failure is not None:
-        raise failure
+            return super().wait(gen, interval=interval, timeout=timeout)
+        except psycopg.errors._WaitTimeout:
+            # The locked driver requires callers to convert this internal
+            # timeout. Close on this worker: no server cancellation or retry,
+            # timer, shared socket handle, or cross-thread lock acquisition.
+            self.close()
+            raise TimeoutError("PostgreSQL query deadline expired") from None

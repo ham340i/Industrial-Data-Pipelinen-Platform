@@ -118,10 +118,10 @@ connection/network error. Never copy a raw libpq error into an issue or log.
 
 The connection timeout is five seconds per libpq attempt. After login, the query
 has a two-second server statement timeout and an independent three-second client
-deadline. If a server stops responding, the deadline shuts down that session's
-socket and the worker returns `postgres_timeout`, releasing its probe slot.
-The timer uses a duplicated socket reference and is cancelled/joined before
-cleanup, preventing late interruption of a reused descriptor. At most four
+deadline. The pinned driver's socket waits receive the remaining monotonic
+budget. Expiry closes the session on its own worker without waiting for server
+cancellation and returns `postgres_timeout`, releasing its probe slot.
+There is no timer or shared socket descriptor. At most four
 probes run per API process. DNS resolution or multiple initial address attempts
 can take longer: this is not a hard whole-request wall-clock deadline.
 There is no automatic retry or persistent connection

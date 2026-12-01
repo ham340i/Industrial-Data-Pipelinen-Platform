@@ -2,8 +2,6 @@
 """Schema, secret isolation and probe lifecycle regressions for #135."""
 
 import os
-import socket
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from typing import Any
@@ -37,20 +35,14 @@ def connection_settings(monkeypatch: pytest.MonkeyPatch) -> PostgresConnectionSe
 
 
 @pytest.fixture
-def driver(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
+def driver(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     connect = MagicMock()
     connect.return_value.__enter__.return_value = connect.return_value
     cursor = connect.return_value.cursor.return_value
     cursor.__enter__.return_value = cursor
     cursor.fetchone.return_value = (1,)
-    monkeypatch.setattr("app.connections.service.psycopg.connect", connect)
-    first, second = socket.socketpair()
-    try:
-        connect.return_value.fileno.return_value = first.fileno()
-        yield connect
-    finally:
-        first.close()
-        second.close()
+    monkeypatch.setattr("app.connections.service.ProbeConnection.connect", connect)
+    return connect
 
 
 @pytest.mark.parametrize("host", ["localhost", "db.example.org", "127.0.0.1", "::1"])

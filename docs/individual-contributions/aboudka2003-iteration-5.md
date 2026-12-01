@@ -4,7 +4,7 @@
 
 Mena (`menaboulus`, added as an additional reviewer) reproduced three pre-merge
 failures and made three suggestions. At the user's request, Codex implemented
-the post-login socket deadline, SCRAM-only authentication, fixed diagnostic
+the post-login driver wait deadline, SCRAM-only authentication, fixed diagnostic
 classification, destination-override refusal, server-unavailable outcome and
 safe correlated failure logging. Codex authored synthetic PostgreSQL protocol
 peers and real-libpq regressions, updated operator/security documentation and

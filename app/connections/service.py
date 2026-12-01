@@ -5,11 +5,12 @@ import logging
 import os
 import re
 from threading import BoundedSemaphore
+from time import monotonic
 
 import psycopg
 from pydantic import SecretStr
 
-from app.connections.deadline import probe_deadline
+from app.connections.deadline import ProbeConnection
 from app.connections.errors import ConnectionTestError, classify_failure
 from app.schemas.connections import PostgresConnectionSettings
 
@@ -43,7 +44,7 @@ def resolve_secret(settings: PostgresConnectionSettings) -> SecretStr:
 
 
 def _probe(settings: PostgresConnectionSettings, password: SecretStr) -> None:
-    with psycopg.connect(
+    with ProbeConnection.connect(
         host=settings.host,
         port=settings.port,
         dbname=settings.database,
@@ -58,16 +59,15 @@ def _probe(settings: PostgresConnectionSettings, password: SecretStr) -> None:
         passfile=os.devnull,
         autocommit=True,
     ) as connection:
-        with probe_deadline(connection.fileno(), QUERY_TIMEOUT_SECONDS):
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT 1")
-                if cursor.fetchone() != (1,):
-                    raise ConnectionTestError(
-                        "postgres_connection_error",
-                        "PostgreSQL did not return the expected "
-                        "connection-test result.",
-                        502,
-                    )
+        connection.query_deadline = monotonic() + QUERY_TIMEOUT_SECONDS
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            if cursor.fetchone() != (1,):
+                raise ConnectionTestError(
+                    "postgres_connection_error",
+                    "PostgreSQL did not return the expected connection-test result.",
+                    502,
+                )
 
 
 def probe_connection(
