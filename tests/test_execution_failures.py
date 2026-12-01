@@ -7,6 +7,8 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+
+from app.blocks.frames import Frame
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
@@ -154,9 +156,9 @@ def test_cancellation_before_publication_preserves_previous_output(
     original_write = sink_type()._write
 
     def cancel_after_write(
-        self: FileSink, path: Path, table: Table, config: SinkConfig
+        self: FileSink, path: Path, frame: Frame, config: SinkConfig
     ) -> None:
-        original_write(path, table, config)
+        original_write(path, frame, config)
         token.cancel()
 
     if checkpoint == "write":
