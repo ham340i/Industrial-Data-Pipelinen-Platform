@@ -43,6 +43,13 @@ Backend Ruff, mypy and pytest configuration, a hash-pinned lockfile, shared API 
 
 The first implemented feature adds Vitest/Testing Library/MSW tests and Playwright production-shell smoke tests. See [actual verification](issue-5-workbench.md) and [runnable commands](../frontend/workbench.md). Synthetic health mocks verify the UI boundary; they do not establish backend/engine integration or release acceptance.
 
+## Issue #152 stored schedules
+
+`tests/test_schedule_cron.py` checks cron parsing and next run times, including
+daylight-saving changes. `tests/test_schedule_api.py` checks the API over real
+SQLite and the migration in both directions.
+Record: [issue #152 verification](issue-152-schedules.md).
+
 ## Issue #36 packaged release candidate
 
 `scripts/release_candidate.py` packages the Compose candidate. Its unit tests in
