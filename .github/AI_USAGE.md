@@ -2,6 +2,18 @@
 
 ## Issue #135: PostgreSQL connection setup (Iteration 5)
 
+December 1 follow-up: at the user's request, OpenAI Codex addressed Mena's six
+review findings with a socket deadline, SCRAM-only authentication, fixed error
+phrases, destination-environment refusal, a server-unavailable outcome and safe
+correlated logs. AI contribution: 50% or more AI-generated. Additional affected
+source files: `app/connections/deadline.py`, `app/connections/service.py`,
+`app/connections/errors.py`, `app/connections/api.py`, `tests/postgres_wire.py`,
+`tests/test_postgres_review_regressions.py`, `tests/test_postgres_connections.py`
+and `tests/test_postgres_connection_api.py`. Design, security/operator documents,
+contribution and verification records are also AI-assisted. Codex performs the
+reported automated validation; independent re-review and human demonstration
+are not inferred.
+
 AI contribution: 50% or more AI-generated. Tool: OpenAI Codex. At aboudka2003's
 request, Codex designed and implemented the schema, environment secret resolver,
 connection probe, static error classification and origin boundary; wrote the

@@ -1,5 +1,11 @@
 # Security
 
+PR #165 review follow-up requires SCRAM authentication in every SSL mode, refuses
+`PGHOSTADDR`/`PGSERVICE` destination overrides and bounds post-login I/O with a
+three-second client deadline. Quoted names cannot select diagnostic categories;
+logs retain only outcome, exception class, validated SQLSTATE and correlation ID.
+See the [connection test policy](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/postgres-connections.md).
+
 ## PostgreSQL connection tests (Release 2, #135)
 
 The local API accepts public connection settings and an `env:LPS_SECRET_<NAME>`

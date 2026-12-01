@@ -15,6 +15,19 @@ startup environment. Never put the value in a pipeline, HTTP request, frontend
 `VITE_*` setting, committed file, command-line argument or screenshot. The API
 resolves the reference on each test rather than caching a password.
 
+The server must authenticate the login with **SCRAM-SHA-256**, in every SSL mode.
+Ask the database administrator to provision a SCRAM password if it uses legacy
+MD5 storage. Cleartext password, MD5 and unauthenticated/trust handshakes are
+refused before a password response is sent; there is no compatibility fallback.
+The PostgreSQL source in #123 must retain this same authentication requirement.
+
+Unset nonempty `PGHOSTADDR` and `PGSERVICE` in the API process. They can supply
+a destination address separately from `host`, including through service files;
+the test refuses these overrides rather than reporting on a different server.
+It does not temporarily change the global environment, so concurrent callers
+cannot affect one another's settings. Operator TLS variables such as
+`PGSSLROOTCERT` remain supported.
+
 For PowerShell, use a hidden prompt before starting the API:
 
 ```powershell
@@ -64,9 +77,10 @@ environment (for example `PGSSLROOTCERT`) and use a matching DNS name. `verify-c
 and `require` are supported; `require` alone does not promise host identity
 verification. `disable` is an explicit opt-in for trusted local development.
 Downgrade modes `allow` and `prefer` are refused. GSS encryption is disabled so
-the requested SSL policy applies. Operator-controlled libpq environment/service
-configuration may supply other client settings; explicit host, port, database,
-user, password, SSL mode and limits override their corresponding defaults.
+the requested SSL policy applies. Active service-file selection and explicit
+host-address overrides are refused. Other operator-controlled libpq environment
+settings may configure TLS; explicit port, database, user, password, SSL mode,
+authentication requirement and limits override their corresponding defaults.
 
 Success returns HTTP 200:
 
@@ -75,32 +89,42 @@ Success returns HTTP 200:
 ```
 
 Failures use the existing `error` envelope and `X-Correlation-ID`. Messages and
-logs contain no driver diagnostics, settings or resolved password.
+logs contain no raw driver diagnostics, settings or resolved password. Failures
+log the safe exception class, validated SQLSTATE and outcome with the correlation
+ID so an unexpected failure can be investigated without exposing its text.
 
 | HTTP | Code | Action |
 |---|---|---|
 | 422 | `validation_error` | Correct the public settings and remove unknown fields |
 | 422 | `postgres_secret_unavailable` | Set the referenced variable in the API environment; values must be 1–4096 characters |
+| 422 | `postgres_environment_conflict` | Unset `PGHOSTADDR` and `PGSERVICE` in the API environment |
 | 403 | `postgres_origin_denied` | Use the workbench origin or a trusted local CLI |
 | 429 | `postgres_busy` | Wait for one of the four active tests to finish |
-| 502 | `postgres_auth_failed` | Check the user, secret and PostgreSQL access rules |
+| 502 | `postgres_auth_failed` | Check the user, secret, SCRAM authentication and PostgreSQL access rules |
 | 502 | `postgres_network_error` | Check host, port, DNS and firewall |
 | 502 | `postgres_tls_error` | Check SSL mode, server TLS and the trusted CA |
 | 502 | `postgres_configuration_error` | Check the database exists |
 | 504 | `postgres_timeout` | Check connectivity and server responsiveness |
 | 503 | `postgres_connection_error` | Retry and investigate the correlation ID |
+| 503 | `postgres_unavailable` | The server refused sessions; wait for capacity or startup and retry |
 
 All POST outcomes prohibit caching. Authentication and database errors are
 classified by SQLSTATE where available; connection-time libpq errors may need
-known diagnostic phrases. Unknown/localized diagnostics fall back to a generic
+known fixed diagnostic phrases after removing quoted identifiers. Words in host,
+user or database names do not select an error category. Unknown/localized diagnostics fall back to a generic
 connection/network error. Never copy a raw libpq error into an issue or log.
 
 ## Limits and trust
 
-The connection timeout is five seconds per libpq attempt, the constant query has
-a two-second statement timeout, and at most four probes run per API process.
-DNS resolution or multiple resolved addresses can take longer: this is not a
-hard wall-clock deadline. There is no automatic retry or persistent connection
+The connection timeout is five seconds per libpq attempt. After login, the query
+has a two-second server statement timeout and an independent three-second client
+deadline. If a server stops responding, the deadline shuts down that session's
+socket and the worker returns `postgres_timeout`, releasing its probe slot.
+The timer uses a duplicated socket reference and is cancelled/joined before
+cleanup, preventing late interruption of a reused descriptor. At most four
+probes run per API process. DNS resolution or multiple initial address attempts
+can take longer: this is not a hard whole-request wall-clock deadline.
+There is no automatic retry or persistent connection
 pool. Requests from untrusted browser origins are rejected; this single-user
 API remains loopback-published. A trusted local caller intentionally chooses a
 network destination and a dedicated secret. Authenticate callers and authorize
@@ -125,6 +149,12 @@ exercise the actual endpoint, driver and server for success, wrong password,
 unknown database and required TLS refusal. The CI flag makes missing service
 configuration fail; normal developer runs without a PostgreSQL instance skip
 these four integration cases. Never point these tests at a plant database.
+
+The review regressions in `tests/test_postgres_review_regressions.py` also run
+without a PostgreSQL installation: real libpq connects to isolated synthetic
+protocol peers. They complete SCRAM then go silent, request forbidden auth
+methods, or emit FATAL errors with misleading names and server-unavailable
+states. They do not substitute for the real-server successful query proof.
 
 See [design and alternatives](design/issue-135-postgres-connections.md) and
 [verification evidence](testing/issue-135-postgres-connections.md).

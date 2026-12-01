@@ -1,5 +1,52 @@
 # PostgreSQL connection verification (#135)
 
+## December 1 review follow-up
+
+Starting PR head: `fac8d20`. Mena's six review comments are reproduced and
+addressed by this follow-up. Tests use Python 3.12.10 and the repository's
+hash-pinned lock, psycopg/psycopg-binary 3.3.9 and bundled libpq 18.0.6.
+No dependency version or production CI gate is changed here.
+
+The focused run passes **110 tests**: the existing 84-case feature/logging run
+plus 26 review regressions. This includes real libpq against synthetic protocol
+peers; it is not a claim that a local PostgreSQL service or Docker was available.
+
+| Review item | Change | Regression evidence |
+|---|---|---|
+| 1: session hangs after login | Three-second client deadline shuts down a duplicate socket reference and maps expiry to `postgres_timeout` | Four concurrent peers complete real SCRAM then remain silent; every worker times out and a fifth call is admitted. Normal timer cancellation leaves the original socket usable |
+| 2: server requests plaintext/MD5 | Explicit `require_auth=scram-sha-256` in every SSL mode | Real libpq rejects cleartext, MD5 and trust peers without sending a password message |
+| 3: names select error category | Remove quoted identifiers, match fixed phrases, prefer typed errors/SQLSTATE | Wire FATAL `28P01`/`3D000` cases with `timeout_reader`, `timeout_logs`, `sslmode_audit`; host/user/database name matrix |
+| 4: busy/starting server misreported | `postgres_unavailable` with a 503 and server-side recovery message | Actual wire `53300` and `57P03` refusals through the endpoint |
+| 5: `PGHOSTADDR` redirects the test | Reject nonempty `PGHOSTADDR` and `PGSERVICE` before secret access/network I/O | API refuses either override without invoking the driver or exposing the variable's value |
+| 6: opaque unexpected failures | Log only class, validated SQLSTATE, outcome and correlation ID | Injected unknown driver error logs `BrokenDriver`, `XX000` and correlation ID; private message, host, database and secret remain absent |
+
+The synthetic peers implement only startup/SCRAM/error messages. The existing
+real PostgreSQL CI service remains the successful authenticated `SELECT 1`
+integration proof. Protocol references:
+[PostgreSQL SASL flow](https://www.postgresql.org/docs/18/sasl-authentication.html)
+and [message formats](https://www.postgresql.org/docs/18/protocol-message-formats.html).
+The API still does not promise a DNS/multi-address whole-request deadline.
+
+Commands: `python -m pytest -q tests/test_postgres_review_regressions.py tests/test_postgres_connections.py tests/test_postgres_connection_api.py tests/test_logging_config.py`;
+`python -m mypy`; `python -m ruff check`; `python -m ruff format --check`.
+The full local backend suite passed **1,483 tests**, with eight expected skips
+(four PostgreSQL-service cases and four Linux-only benchmark cases), in
+111.71 seconds. Strict typing passes all 151 source files, and Ruff lint/format
+pass. Repository, documentation, release-plan, repository-tool and whitespace
+checks are also run. Hosted final-revision results are linked from PR #165;
+no local Docker or PostgreSQL-service run is claimed.
+
+Local tooling note: an initial mypy cache run failed internally; a fresh-cache
+run passed all 151 source files. Python imports also stalled while reading the
+Documents checkout. An isolated temporary checkout using the same patch and
+hash-pinned lock completed the focused suite in 4.02 seconds (the original
+checkout's eventual completed run also passed 110 tests in 21.47 seconds).
+These tooling interruptions are not reported as product test failures.
+
+AI contribution: 50% or more AI-generated. Codex authored the follow-up code,
+tests and documentation at the user's request. Fresh teammate review and
+stakeholder acceptance remain pending.
+
 Date: November 30, 2026. Base main: `1be8cf3`. Branch:
 `feature/135-postgres-connections`. Environment: macOS, Python 3.12,
 hash-locked dependencies including psycopg/psycopg-binary 3.3.9.

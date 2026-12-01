@@ -1,5 +1,37 @@
 # PostgreSQL connection configuration and test (#135)
 
+## December 1 review follow-up design
+
+Mena reproduced six boundary issues on PR #165. Before implementing the fixes:
+
+- Require `scram-sha-256` authentication through libpq's `require_auth`, even
+  when TLS is explicitly disabled for a disposable local server. Plain password,
+  MD5 and unauthenticated/trust handshakes are refused. Do not silently fall back.
+- After login, give the constant query a three-second **client-side** deadline
+  in addition to the server's statement timeout. A timer shuts down a duplicated
+  reference to that connection's socket; this wakes blocked libpq reads even if
+  the server ignores cancellation or its own statement timeout. Cancel and join
+  the timer before closing the duplicate so it cannot affect a reused descriptor.
+  Normal cursor/connection cleanup stays authoritative. DNS and initial libpq
+  multi-address connection attempts retain their separately documented limits.
+- Refuse nonempty `PGHOSTADDR` and `PGSERVICE` before network access. An explicit
+  host does not override a separate host-address parameter; service-file defaults
+  can also supply one. Do not mutate the process environment around a probe,
+  which would race other callers. Operator TLS configuration remains supported.
+- Prefer typed exceptions/SQLSTATE; for connection-time text, remove quoted
+  identifiers and match fixed diagnostic phrases rather than arbitrary words.
+  Names such as `timeout_reader` and `sslmode_audit` must not alter the outcome.
+  Recognize a reachable server refusing sessions as `postgres_unavailable`.
+- Log only the exception class, validated five-character SQLSTATE, outcome code
+  and correlation ID. Raw driver/server diagnostics and settings remain private.
+- Exercise real libpq against synthetic PostgreSQL protocol peers: complete
+  SCRAM before going silent, request forbidden auth methods, and send FATAL
+  errors containing misleading identifiers. Keep the real PostgreSQL CI service
+  tests as the successful authentication/query proof.
+
+The connection source in #123 must reuse these authentication, environment and
+deadline boundaries. Manual review and stakeholder acceptance are not inferred.
+
 Status: proposed for independent review. Owner: `aboudka2003`; planned
 reviewer: `adamoug`. This design precedes implementation on
 `feature/135-postgres-connections`, based on main `1be8cf3`.
@@ -35,7 +67,8 @@ Primary references: [psycopg installation](https://www.psycopg.org/psycopg3/docs
 ## Probe and failure behavior
 
 Use explicit driver keyword arguments, a five-second libpq connection timeout,
-read-only session defaults and a two-second statement timeout. Authenticate,
+read-only session defaults, a two-second server statement timeout and a
+three-second post-login client deadline. Authenticate with required SCRAM,
 execute only the constant `SELECT 1`, verify its scalar result and close the
 connection before returning. Do not pool, persist, retry or execute caller SQL.
 At most four probes may run concurrently per API process; excess probes get
@@ -47,17 +80,20 @@ Default to `verify-full`; permit `verify-ca`, `require` and an explicit
 `prefer`. CA configuration belongs to the operator's libpq environment, never
 to the HTTP body. Set GSS encryption off so SSL mode is honored. Pass an
 explicit password and null passfile so a missing secret cannot fall back to
-`.pgpass`. Explicit connection fields override libpq service defaults; other
-libpq environment settings are trusted operator configuration. Use least-privilege database roles;
+`.pgpass`. Reject nonempty `PGHOSTADDR` and `PGSERVICE` before connecting, so
+separate address/service defaults cannot redirect the requested host. Other
+libpq TLS settings are trusted operator configuration. Use least-privilege database roles;
 a read-only session default does not grant or audit role permissions.
 
 Return the existing correlated error envelope, with fixed codes/messages for
 authentication, network, timeout, TLS, configuration and unexpected failures.
 Connection-establishment errors do not always carry SQLSTATE: use typed errors
 and SQLSTATE first, then inspect known libpq diagnostic phrases internally.
+Known server-capacity/startup refusals return `postgres_unavailable`.
 Unknown diagnostics remain a generic connection failure. Never return/log
 exception text, tracebacks, DSNs, settings, server notices or resolved secrets.
-Log only the outcome code and request correlation ID. Responses prohibit caching.
+Log only the outcome code, exception class, validated SQLSTATE and request
+correlation ID. Responses prohibit caching.
 The central logging configuration suppresses psycopg's own raw diagnostic
 records, including debug and warning output; API outcome codes remain visible.
 

@@ -39,7 +39,9 @@ def test_postgres_connection(
     _trusted: Annotated[None, Depends(trusted_connection_request)],
 ) -> ConnectionTestResult:
     response.headers["Cache-Control"] = "no-store"
-    probe_connection(payload)
+    probe_connection(
+        payload, correlation_id=request.scope.get("correlation_id", "unknown")
+    )
     logger.info(
         "PostgreSQL connection test succeeded [%s]",
         request.scope.get("correlation_id", "unknown"),

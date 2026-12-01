@@ -2,6 +2,8 @@
 """Schema, secret isolation and probe lifecycle regressions for #135."""
 
 import os
+import socket
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from typing import Any
@@ -28,19 +30,27 @@ PAYLOAD: dict[str, Any] = {
 
 @pytest.fixture
 def connection_settings(monkeypatch: pytest.MonkeyPatch) -> PostgresConnectionSettings:
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
     monkeypatch.setenv("LPS_SECRET_TEST_DB", SYNTHETIC_SECRET)
     return PostgresConnectionSettings.model_validate(PAYLOAD)
 
 
 @pytest.fixture
-def driver(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+def driver(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
     connect = MagicMock()
     connect.return_value.__enter__.return_value = connect.return_value
     cursor = connect.return_value.cursor.return_value
     cursor.__enter__.return_value = cursor
     cursor.fetchone.return_value = (1,)
     monkeypatch.setattr("app.connections.service.psycopg.connect", connect)
-    return connect
+    first, second = socket.socketpair()
+    try:
+        connect.return_value.fileno.return_value = first.fileno()
+        yield connect
+    finally:
+        first.close()
+        second.close()
 
 
 @pytest.mark.parametrize("host", ["localhost", "db.example.org", "127.0.0.1", "::1"])
@@ -136,6 +146,7 @@ def test_probe_uses_explicit_parameters_constant_query_and_closes(
         "application_name": "local-pipeline-studio-connection-test",
         "options": "-c default_transaction_read_only=on -c statement_timeout=2000",
         "gssencmode": "disable",
+        "require_auth": "scram-sha-256",
         "passfile": os.devnull,
         "autocommit": True,
     }

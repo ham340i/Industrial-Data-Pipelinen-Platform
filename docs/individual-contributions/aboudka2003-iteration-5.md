@@ -1,5 +1,18 @@
 # aboudka2003 — Iteration 5, issue #135
 
+## December 1 review follow-up
+
+Mena (`menaboulus`, added as an additional reviewer) reproduced three pre-merge
+failures and made three suggestions. At the user's request, Codex implemented
+the post-login socket deadline, SCRAM-only authentication, fixed diagnostic
+classification, destination-override refusal, server-unavailable outcome and
+safe correlated failure logging. Codex authored synthetic PostgreSQL protocol
+peers and real-libpq regressions, updated operator/security documentation and
+executed the recorded validation. Original review:
+[Mena's feedback](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/165#pullrequestreview-6122722401).
+The existing Adam reviewer assignment is retained. Re-review of this follow-up
+and stakeholder acceptance remain pending; no manual student testing is claimed.
+
 Date: November 30, 2026. Issue:
 [#135](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/issues/135).
 Branch: `feature/135-postgres-connections`.
