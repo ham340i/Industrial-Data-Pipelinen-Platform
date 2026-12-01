@@ -7,3 +7,5 @@ polars==2.1.0
 pyarrow==26.0.1
 duckdb>=2.0.0,<3
 psycopg[binary]>=3.3,<3.4
+# Time zone data for hosts without a system copy, such as Windows (#152).
+tzdata>=2025.2

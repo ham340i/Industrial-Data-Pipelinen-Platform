@@ -14,6 +14,7 @@ Each entry says what the tool does here and why it was chosen over the obvious a
 | PyArrow and Parquet | File format for governed outputs and bounded previews | Columnar, typed, readable by analytics tools |
 | DuckDB | Bounded queries over registered Parquet artifacts | Reads Parquet in place with a memory ceiling, no server to run |
 | psycopg 3 (binary) | Ephemeral PostgreSQL connection test (#135) | Bundles libpq for Linux/macOS/Windows; explicit connection/error lifetime without loading DuckDB extensions; see [design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/design/issue-135-postgres-connections.md) |
+| tzdata | Time zone rules for schedules | Windows has no system copy; keeps every host on current IANA rules |
 | SQLite | Metadata store | Local-first product: no database server to install; see [ADR-0002](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/decisions/ADR-0002-sqlite-metadata.md) |
 | SQLAlchemy 2 and Alembic | Typed models and schema migrations | Migrations preserve existing run history on upgrade |
 

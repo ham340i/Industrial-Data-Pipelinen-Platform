@@ -8,6 +8,7 @@ import io
 import json
 import re
 from abc import abstractmethod
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -28,6 +29,7 @@ from app.blocks.contracts import (
     Table,
 )
 from app.blocks.errors import BlockError
+from app.blocks.frames import FrameValues
 from app.blocks.parquet_decode import (
     decoded_bytes,
     expand_dictionaries,
@@ -43,6 +45,7 @@ from app.blocks.tabular import (
     cast_column,
     checked_names,
     descriptor_values,
+    as_frame,
     from_frame,
     to_frame,
 )
@@ -182,9 +185,25 @@ class FileSource[SourceT: SourceConfig](Block[SourceT]):
     ) -> tuple[pl.DataFrame, DataSchema | None]:
         """Parse ``path`` within ``config`` limits; each source format implements it."""
 
+    frame_native = True
+
     def _execute(
         self, config: SourceT, inputs: PortValues, context: BlockContext
     ) -> PortValues:
+        return {"table": (self._load(config, context, from_frame),)}
+
+    def _execute_frames(
+        self, config: SourceT, inputs: FrameValues, context: BlockContext
+    ) -> FrameValues:
+        return {"table": (self._load(config, context, as_frame),)}
+
+    def _load[OutputT](
+        self,
+        config: SourceT,
+        context: BlockContext,
+        convert: Callable[[pl.DataFrame, DataSchema | None], OutputT],
+    ) -> OutputT:
+        """Read within limits, then convert with the caller's path (#133)."""
         path = resource_path(context, config.resource_ref, self.suffix)
         try:
             check_source_file(path, config.max_bytes)
@@ -207,7 +226,7 @@ class FileSource[SourceT: SourceConfig](Block[SourceT]):
                 for name, kind in zip(config.columns, config.types, strict=True):
                     frame = cast_column(frame, name, kind)
                 schema = config.declared_schema()
-            return {"table": (from_frame(frame, schema),)}
+            return convert(frame, schema)
         except BlockError:
             raise
         except OSError:
