@@ -161,6 +161,8 @@ function Overview() {
 }
 
 export function App() {
+  // Remount the workspace pages only on a real workspace switch, not when the
+  // first setting loads, so text typed right after page load is kept.
   const workspaceEpoch = useEditorStore((s) => s.workspaceEpoch);
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);

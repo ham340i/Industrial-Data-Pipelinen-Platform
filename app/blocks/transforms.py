@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import polars as pl
 from pydantic import Field, field_validator, model_validator
@@ -28,6 +28,11 @@ from app.blocks.contracts import (
 )
 from app.blocks.errors import BlockError
 from app.blocks.frames import Frame, FrameValues
+from app.blocks.expressions import (
+    CompiledExpression,
+    ExpressionError,
+    compile_expression,
+)
 from app.blocks.tabular import (
     POLARS_TYPES,
     TABLE_PORT,
@@ -308,22 +313,12 @@ class Cast(Block[CastConfig]):
         outputs=(TABLE_PORT,),
     )
 
-    def _execute(
-        self,
-        config: CastConfig,
-        inputs: PortValues,
-        context: BlockContext,
-    ) -> PortValues:
-        table = input_table(inputs)
-        require_columns(table, [config.column])
+    frame_native = True
 
-        frame = cast_column(
-            to_frame(table),
-            config.column,
-            config.dtype,
-            config.on_error,
-        )
-
+    @staticmethod
+    def _apply(config: CastConfig, frame: Frame) -> Frame:
+        require_schema_columns(frame.data_schema, [config.column])
+        data = cast_column(frame.data, config.column, config.dtype, config.on_error)
         schema = DataSchema(
             columns=tuple(
                 Column(
@@ -333,11 +328,131 @@ class Cast(Block[CastConfig]):
                 )
                 if column.name == config.column
                 else column
-                for column in table.data_schema.columns
+                for column in frame.data_schema.columns
             )
         )
+        return Frame(data, schema)
 
-        return {"table": (from_frame(frame, schema),)}
+    def _execute(
+        self, config: CastConfig, inputs: PortValues, context: BlockContext
+    ) -> PortValues:
+        return run_on_table(input_table(inputs), lambda f: self._apply(config, f))
+
+    def _execute_frames(
+        self, config: CastConfig, inputs: FrameValues, context: BlockContext
+    ) -> FrameValues:
+        return {"table": (self._apply(config, input_frame(inputs)),)}
+
+
+class DerivedColumnConfig(BlockConfig):
+    name: NonBlank = Field(min_length=1, max_length=128)
+    expression: NonBlank = Field(min_length=1, max_length=2048)
+
+
+class DerivedColumn(Block[DerivedColumnConfig]):
+    config_model = DerivedColumnConfig
+    descriptor = BlockDescriptor(
+        **descriptor_values(
+            "transform.derived_column",
+            "Derived Column",
+            "transform",
+        ),
+        inputs=(TABLE_PORT,),
+        outputs=(TABLE_PORT,),
+    )
+
+    @staticmethod
+    def _compile(
+        config: DerivedColumnConfig,
+        table: Table,
+    ) -> tuple[CompiledExpression, Column]:
+        if config.name in {column.name for column in table.data_schema.columns}:
+            raise BlockError(
+                "duplicate_column",
+                "A derived column cannot replace an existing column.",
+                field="name",
+            )
+
+        try:
+            compiled = compile_expression(config.expression, table.data_schema)
+        except ExpressionError as exc:
+            raise BlockError(
+                "invalid_expression",
+                f"Expression is invalid: {exc.reason}",
+                field="expression",
+                position=exc.position,
+            ) from None
+
+        return compiled, Column(
+            name=config.name,
+            dtype=compiled.dtype,
+            nullable=compiled.nullable,
+        )
+
+    def _prepare(
+        self,
+        config: dict[str, Any],
+        inputs: PortValues,
+        descriptor: BlockDescriptor,
+    ) -> tuple[DerivedColumnConfig, PortValues]:
+        parsed, checked = super()._prepare(config, inputs, descriptor)
+        self._compile(parsed, input_table(checked))
+        return parsed, checked
+
+    def _execute(
+        self,
+        config: DerivedColumnConfig,
+        inputs: PortValues,
+        context: BlockContext,
+    ) -> PortValues:
+        table = input_table(inputs)
+        compiled, column = self._compile(config, table)
+
+        try:
+            frame = to_frame(table)
+            if compiled.overflow is not None:
+                overflow = frame.select(compiled.overflow.fill_null(False).any()).item()
+                if overflow:
+                    raise BlockError(
+                        "expression_overflow",
+                        "Integer expression result exceeds the Int64 range.",
+                        field="expression",
+                    )
+
+            if compiled.invalid is not None:
+                invalid = frame.select(compiled.invalid.fill_null(False).any()).item()
+                if invalid:
+                    raise BlockError(
+                        "expression_evaluation_failed",
+                        "Expression produced a non-finite number.",
+                        field="expression",
+                    )
+
+            frame = frame.with_columns(compiled.expression.alias(config.name))
+
+            if column.dtype == "number":
+                finite = frame[config.name].is_finite().fill_null(True).all()
+                if not finite:
+                    raise BlockError(
+                        "expression_evaluation_failed",
+                        "Expression produced a non-finite number.",
+                        field="expression",
+                    )
+
+            schema = DataSchema(
+                columns=(*table.data_schema.columns, column),
+            )
+            result = from_frame(frame, schema)
+        except BlockError:
+            raise
+        except Exception:
+            raise BlockError(
+                "expression_evaluation_failed",
+                "Expression could not be evaluated for the input values.",
+                field="expression",
+            ) from None
+
+        return {"table": (result,)}
 
 
 class SortColumn(BlockConfig):
@@ -363,45 +478,28 @@ class Sort(Block[SortConfig]):
         outputs=(TABLE_PORT,),
     )
 
-    def _execute(
-        self,
-        config: SortConfig,
-        inputs: PortValues,
-        context: BlockContext,
-    ) -> PortValues:
-        table = input_table(inputs)
-        require_columns(
-            table,
-            [column.column for column in config.columns],
+    frame_native = True
+
+    @staticmethod
+    def _apply(config: SortConfig, frame: Frame) -> Frame:
+        names = [column.column for column in config.columns]
+        require_schema_columns(frame.data_schema, names)
+        # Stable sort with null placement independent of direction, matching
+        # the row-by-row ordering of Release 1.
+        data = frame.data.sort(
+            names,
+            descending=[column.descending for column in config.columns],
+            nulls_last=[column.nulls_last for column in config.columns],
+            maintain_order=True,
         )
+        return Frame(data, frame.data_schema)
 
-        rows = list(table.rows)
+    def _execute(
+        self, config: SortConfig, inputs: PortValues, context: BlockContext
+    ) -> PortValues:
+        return run_on_table(input_table(inputs), lambda f: self._apply(config, f))
 
-        # Python's sort is stable. Applying each configured key from
-        # right-to-left gives deterministic multi-column sorting while
-        # allowing null order to be independent of sort direction.
-        for sort_column in reversed(config.columns):
-            name = sort_column.column
-            nulls_last = sort_column.nulls_last
-            descending = sort_column.descending
-
-            non_null_rows = [row for row in rows if row[name] is not None]
-            null_rows = [row for row in rows if row[name] is None]
-
-            non_null_rows.sort(
-                key=lambda row: cast(Any, row[name]),
-                reverse=descending,
-            )
-
-            rows = (
-                non_null_rows + null_rows if nulls_last else null_rows + non_null_rows
-            )
-
-        return {
-            "table": (
-                Table(
-                    data_schema=table.data_schema,
-                    rows=tuple(rows),
-                ),
-            )
-        }
+    def _execute_frames(
+        self, config: SortConfig, inputs: FrameValues, context: BlockContext
+    ) -> FrameValues:
+        return {"table": (self._apply(config, input_frame(inputs)),)}

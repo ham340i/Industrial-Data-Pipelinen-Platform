@@ -67,6 +67,7 @@ describe("local projects", () => {
       await screen.findByText("Project: Synthetic inspection"),
     ).toBeVisible();
   });
+
   it("clears a missing saved project even when old metadata is cached", async () => {
     detail();
     const { queryClient } = renderApp(`/projects/${project.id}/builder`);

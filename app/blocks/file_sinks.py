@@ -15,6 +15,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
 
+import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pydantic import Field
@@ -30,6 +31,7 @@ from app.blocks.contracts import (
     Table,
 )
 from app.blocks.errors import BlockError
+from app.blocks.frames import Frame, FrameValues
 from app.blocks.files import ResourceConfig, resource_path
 from app.blocks.tabular import TABLE_PORT, descriptor_values, to_frame
 
@@ -64,19 +66,21 @@ class FileSink(Block[SinkConfig]):
     config_model = SinkConfig
     suffix = ""
 
-    @abstractmethod
-    def _write(self, path: Path, table: Table, config: SinkConfig) -> None:
-        """Serialize ``table`` to the temporary ``path``; each format implements it."""
+    frame_native = True
 
-    def _artifact(self, config: SinkConfig, table: Table) -> Table:
+    @abstractmethod
+    def _write(self, path: Path, frame: Frame, config: SinkConfig) -> None:
+        """Serialize ``frame`` to the temporary ``path``; each format implements it."""
+
+    def _artifact(self, config: SinkConfig, frame: Frame) -> Table:
         return Table(
             data_schema=ARTIFACT_SCHEMA,
             rows=(
                 {
                     "location": config.resource_ref,
                     "format": self.suffix[1:],
-                    "row_count": len(table.rows),
-                    "schema_json": table.data_schema.model_dump_json(),
+                    "row_count": frame.data.height,
+                    "schema_json": frame.data_schema.model_dump_json(),
                 },
             ),
         )
@@ -89,9 +93,9 @@ class FileSink(Block[SinkConfig]):
             return Path(stream.name)
 
     def _write_flushed(
-        self, temporary: Path, table: Table, config: SinkConfig, context: BlockContext
+        self, temporary: Path, frame: Frame, config: SinkConfig, context: BlockContext
     ) -> None:
-        self._write(temporary, table, config)
+        self._write(temporary, frame, config)
         context.check_cancelled()
         with temporary.open("r+b") as stream:
             os.fsync(stream.fileno())
@@ -114,12 +118,26 @@ class FileSink(Block[SinkConfig]):
     def _execute(
         self, config: SinkConfig, inputs: PortValues, context: BlockContext
     ) -> PortValues:
-        target = resource_path(context, config.resource_ref, self.suffix)
         table = inputs["table"][0]
         assert isinstance(table, Table)
-        # Validate serializability and construct metadata before publication.
-        to_frame(table)
-        artifact = self._artifact(config, table)
+        # to_frame validates serializability before anything is published.
+        frame = Frame(to_frame(table), table.data_schema)
+        return {"artifact": (self._publish(config, frame, context),)}
+
+    def _execute_frames(
+        self, config: SinkConfig, inputs: FrameValues, context: BlockContext
+    ) -> FrameValues:
+        frame = inputs["table"][0]
+        assert isinstance(frame, Frame)
+        artifact = self._publish(config, frame, context)
+        return {"artifact": (Frame.from_table(artifact),)}
+
+    def _publish(
+        self, config: SinkConfig, frame: Frame, context: BlockContext
+    ) -> Table:
+        """Write atomically and return the artifact record (#133)."""
+        target = resource_path(context, config.resource_ref, self.suffix)
+        artifact = self._artifact(config, frame)
         temporary: Path | None = None
         try:
             context.check_cancelled()
@@ -132,7 +150,7 @@ class FileSink(Block[SinkConfig]):
             # such as outputs/ on demand instead of failing the publication.
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary = self._temporary_beside(target)
-            self._write_flushed(temporary, table, config, context)
+            self._write_flushed(temporary, frame, config, context)
             context.check_cancelled()
             if config.overwrite == "replace":
                 os.replace(temporary, target)
@@ -140,7 +158,7 @@ class FileSink(Block[SinkConfig]):
             else:
                 # Atomic no-clobber publication, including a destination race.
                 os.link(temporary, target)
-            return {"artifact": (artifact,)}
+            return artifact
         except FileExistsError:
             raise BlockError(
                 "output_exists", "Output already exists; choose replace explicitly."
@@ -164,23 +182,24 @@ class CsvSink(FileSink):
         outputs=(ARTIFACT_PORT,),
     )
 
-    def _write(self, path: Path, table: Table, config: SinkConfig) -> None:
-        if not table.data_schema.columns:
+    def _write(self, path: Path, frame: Frame, config: SinkConfig) -> None:
+        if not frame.data_schema.columns:
             raise BlockError(
                 "schema_required", "CSV requires at least one declared column."
             )
-        if any(
-            value == config.null_value
-            for row in table.rows
-            for value in row.values()
-            if isinstance(value, str)
+        strings = [c.name for c in frame.data_schema.columns if c.dtype == "string"]
+        if (
+            strings
+            and frame.data.select(
+                pl.any_horizontal(pl.col(strings) == config.null_value).any()
+            ).item()
         ):
             raise BlockError(
                 "ambiguous_null",
                 "A string equals the CSV null marker; choose a different marker.",
                 field="null_value",
             )
-        to_frame(table).write_csv(path, null_value=config.null_value)
+        frame.data.write_csv(path, null_value=config.null_value)
 
 
 class ParquetSink(FileSink):
@@ -191,11 +210,12 @@ class ParquetSink(FileSink):
         outputs=(ARTIFACT_PORT,),
     )
 
-    def _write(self, path: Path, table: Table, config: SinkConfig) -> None:
+    def _write(self, path: Path, frame: Frame, config: SinkConfig) -> None:
         schema = pa.schema(
             [
                 pa.field(c.name, ARROW_TYPES[c.dtype], nullable=c.nullable)
-                for c in table.data_schema.columns
+                for c in frame.data_schema.columns
             ]
         )
-        pq.write_table(pa.Table.from_pylist(list(table.rows), schema=schema), path)
+        # Columns are already typed, so Arrow only narrows string storage.
+        pq.write_table(frame.data.to_arrow().cast(schema), path)

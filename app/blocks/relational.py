@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Literal
 
 import polars as pl
@@ -23,6 +22,7 @@ from app.blocks.contracts import (
 )
 from app.blocks.errors import BlockError
 from app.blocks.tabular import (
+    POLARS_TYPES,
     TABLE_PORT,
     checked_names,
     descriptor_values,
@@ -30,37 +30,38 @@ from app.blocks.tabular import (
     to_frame,
 )
 
-from app.blocks.transforms import input_table, require_columns
+from app.blocks.frames import Frame, FrameValues
+from app.blocks.transforms import (
+    input_frame,
+    input_table,
+    require_schema_columns,
+)
 
 INT64_MIN = -(2**63)
 INT64_MAX = 2**63 - 1
 
 
 def check_integer_sum_overflow(
-    table: Table,
+    frame: pl.DataFrame,
     column: str,
     group_by: list[str],
     output_name: str,
 ) -> None:
-    totals: dict[tuple[object, ...], int] = {}
+    """Fail when an exact per-group integer sum leaves the Int64 range.
 
-    for row in table.rows:
-        value = row[column]
-
-        if value is None:
-            continue
-
-        if not isinstance(value, int):
-            raise BlockError(
-                "aggregate_failed",
-                "Integer sum received a non-integer value.",
-                field=column,
-            )
-
-        key = tuple(row[name] for name in group_by) if group_by else ()
-        totals[key] = totals.get(key, 0) + value
-
-    if any(total < INT64_MIN or total > INT64_MAX for total in totals.values()):
+    Polars sums Int64 with wraparound, so the sums are taken in Decimal(38, 0),
+    which is exact for any input that fits in memory.
+    """
+    exact = pl.col(column).cast(pl.Decimal(38, 0)).sum().alias("total")
+    try:
+        grouped = frame.group_by(group_by).agg(exact) if group_by else None
+        totals = (grouped if grouped is not None else frame.select(exact))["total"]
+        overflow = bool(((totals < INT64_MIN) | (totals > INT64_MAX)).any())
+    except Exception:
+        raise BlockError(
+            "aggregate_failed", "Integer sum could not be checked.", field=column
+        ) from None
+    if overflow:
         raise BlockError(
             "aggregate_overflow",
             "The integer aggregate result is outside the supported range.",
@@ -109,34 +110,17 @@ class Join(Block[JoinConfig]):
         ),
     )
 
-    @staticmethod
-    def _key_tuple(
-        row: Mapping[str, object],
-        columns: list[str],
-    ) -> tuple[object, ...]:
-        return tuple(row[column] for column in columns)
-
-    @classmethod
-    def _duplicate_keys(
-        cls,
-        table: Table,
-        columns: list[str],
-    ) -> set[tuple[object, ...]]:
-        counts: dict[tuple[object, ...], int] = {}
-
-        for row in table.rows:
-            key = cls._key_tuple(row, columns)
-
-            if any(value is None for value in key):
-                continue
-
-            counts[key] = counts.get(key, 0) + 1
-
-        return {key for key, count in counts.items() if count > 1}
+    frame_native = True
 
     @staticmethod
-    def _column_map(table: Table) -> dict[str, Column]:
-        return {column.name: column for column in table.data_schema.columns}
+    def _has_duplicate_keys(frame: pl.DataFrame, columns: list[str]) -> bool:
+        """True when a complete (no-null) key appears on more than one row."""
+        keys = frame.select(columns).drop_nulls()
+        return keys.height != keys.unique().height
+
+    @staticmethod
+    def _column_map(schema: DataSchema) -> dict[str, Column]:
+        return {column.name: column for column in schema.columns}
 
     @staticmethod
     def _check_keys(
@@ -162,9 +146,9 @@ class Join(Block[JoinConfig]):
             )
 
     @classmethod
-    def _check_cardinality(cls, config: JoinConfig, left: Table, right: Table) -> None:
-        left_duplicates = cls._duplicate_keys(left, config.left_on)
-        right_duplicates = cls._duplicate_keys(right, config.right_on)
+    def _check_cardinality(cls, config: JoinConfig, left: Frame, right: Frame) -> None:
+        left_duplicates = cls._has_duplicate_keys(left.data, config.left_on)
+        right_duplicates = cls._has_duplicate_keys(right.data, config.right_on)
         if config.cardinality == "one_to_one" and (left_duplicates or right_duplicates):
             raise BlockError(
                 "invalid_cardinality",
@@ -215,7 +199,7 @@ class Join(Block[JoinConfig]):
     @staticmethod
     def _output_schema(
         config: JoinConfig,
-        left: Table,
+        left: DataSchema,
         right_columns: dict[str, Column],
         right_value_names: list[str],
     ) -> DataSchema:
@@ -225,7 +209,7 @@ class Join(Block[JoinConfig]):
                 dtype=column.dtype,
                 nullable=column.nullable or config.how == "outer",
             )
-            for column in left.data_schema.columns
+            for column in left.columns
         ]
         for name in right_value_names:
             column = right_columns[name]
@@ -238,27 +222,17 @@ class Join(Block[JoinConfig]):
             )
         return DataSchema(columns=tuple(output_columns))
 
-    def _execute(
-        self,
-        config: JoinConfig,
-        inputs: PortValues,
-        context: BlockContext,
-    ) -> PortValues:
-        left = inputs["left"][0]
-        right = inputs["right"][0]
-        assert isinstance(left, Table)
-        assert isinstance(right, Table)
-
-        require_columns(left, config.left_on)
-        require_columns(right, config.right_on)
-        left_columns = self._column_map(left)
-        right_columns = self._column_map(right)
-        self._check_keys(config, left_columns, right_columns)
-        self._check_cardinality(config, left, right)
-
+    @classmethod
+    def _apply(cls, config: JoinConfig, left: Frame, right: Frame) -> Frame:
+        require_schema_columns(left.data_schema, config.left_on)
+        require_schema_columns(right.data_schema, config.right_on)
+        left_columns = cls._column_map(left.data_schema)
+        right_columns = cls._column_map(right.data_schema)
+        cls._check_keys(config, left_columns, right_columns)
+        cls._check_cardinality(config, left, right)
         try:
-            frame = to_frame(left).join(
-                to_frame(right),
+            frame = left.data.join(
+                right.data,
                 left_on=config.left_on,
                 right_on=config.right_on,
                 how="full" if config.how == "outer" else config.how,
@@ -267,26 +241,41 @@ class Join(Block[JoinConfig]):
             )
         except Exception:
             raise BlockError(
-                "join_failed",
-                "The configured tables could not be joined.",
+                "join_failed", "The configured tables could not be joined."
             ) from None
         if config.how == "outer":
-            frame = self._coalesce_keys(frame, config, left_columns)
-
-        right_key_names = set(config.right_on)
-        right_value_names = [
-            name for name in right_columns if name not in right_key_names
-        ]
+            frame = cls._coalesce_keys(frame, config, left_columns)
+        right_keys = set(config.right_on)
+        right_values = [name for name in right_columns if name not in right_keys]
         try:
-            frame = frame.select([*left_columns, *right_value_names])
+            frame = frame.select([*left_columns, *right_values])
         except Exception:
             raise BlockError(
-                "join_failed",
-                "The join output columns could not be constructed.",
+                "join_failed", "The join output columns could not be constructed."
             ) from None
+        schema = cls._output_schema(
+            config, left.data_schema, right_columns, right_values
+        )
+        return Frame(frame, schema)
 
-        schema = self._output_schema(config, left, right_columns, right_value_names)
-        return {"table": (from_frame(frame, schema),)}
+    def _execute(
+        self, config: JoinConfig, inputs: PortValues, context: BlockContext
+    ) -> PortValues:
+        left, right = inputs["left"][0], inputs["right"][0]
+        assert isinstance(left, Table) and isinstance(right, Table)
+        result = self._apply(
+            config,
+            Frame(to_frame(left), left.data_schema),
+            Frame(to_frame(right), right.data_schema),
+        )
+        return {"table": (from_frame(result.data, result.data_schema),)}
+
+    def _execute_frames(
+        self, config: JoinConfig, inputs: FrameValues, context: BlockContext
+    ) -> FrameValues:
+        left, right = inputs["left"][0], inputs["right"][0]
+        assert isinstance(left, Frame) and isinstance(right, Frame)
+        return {"table": (self._apply(config, left, right),)}
 
 
 class AggregateOperation(BlockConfig):
@@ -330,9 +319,7 @@ class Aggregate(Block[AggregateConfig]):
         ),
     )
 
-    @staticmethod
-    def _column_map(table: Table) -> dict[str, Column]:
-        return {column.name: column for column in table.data_schema.columns}
+    frame_native = True
 
     @staticmethod
     def _operation_dtype(
@@ -360,7 +347,7 @@ class Aggregate(Block[AggregateConfig]):
 
     @staticmethod
     def _expression(
-        table: Table,
+        frame: pl.DataFrame,
         config: AggregateConfig,
         operation: AggregateOperation,
         source: Column,
@@ -374,7 +361,7 @@ class Aggregate(Block[AggregateConfig]):
             )
         if function == "sum" and source.dtype == "integer":
             check_integer_sum_overflow(
-                table, operation.column, config.group_by, operation.output_name
+                frame, operation.column, config.group_by, operation.output_name
             )
         column = pl.col(operation.column)
         aggregations = {
@@ -403,21 +390,12 @@ class Aggregate(Block[AggregateConfig]):
             )
         return DataSchema(columns=tuple(output_columns))
 
-    def _execute(
-        self,
-        config: AggregateConfig,
-        inputs: PortValues,
-        context: BlockContext,
-    ) -> PortValues:
-        table = input_table(inputs)
-        columns = self._column_map(table)
-
-        require_columns(table, config.group_by)
-        require_columns(
-            table,
-            [operation.column for operation in config.operations],
+    def _apply(self, config: AggregateConfig, frame: Frame) -> Frame:
+        columns = {column.name: column for column in frame.data_schema.columns}
+        require_schema_columns(frame.data_schema, config.group_by)
+        require_schema_columns(
+            frame.data_schema, [operation.column for operation in config.operations]
         )
-
         output_names = [operation.output_name for operation in config.operations]
         if set(config.group_by).intersection(output_names):
             raise BlockError(
@@ -425,25 +403,42 @@ class Aggregate(Block[AggregateConfig]):
                 "Aggregate output names cannot match group columns.",
                 field="operations",
             )
-
         expressions = [
-            self._expression(table, config, operation, columns[operation.column])
-            for operation in config.operations
+            self._expression(frame.data, config, op, columns[op.column])
+            for op in config.operations
         ]
-        frame = to_frame(table)
         try:
             if config.group_by:
-                result = frame.group_by(
-                    config.group_by,
-                    maintain_order=True,
-                ).agg(expressions)
+                result = frame.data.group_by(config.group_by, maintain_order=True).agg(
+                    expressions
+                )
             else:
-                result = frame.select(expressions)
+                result = frame.data.select(expressions)
         except Exception:
             raise BlockError(
                 "aggregate_failed",
                 "The configured aggregate operations could not be applied.",
             ) from None
-
         schema = self._output_schema(config, columns)
-        return {"table": (from_frame(result, schema),)}
+        # Polars returns count as UInt32; cast each result to its declared type.
+        try:
+            result = result.cast(
+                {c.name: POLARS_TYPES[c.dtype] for c in schema.columns}, strict=True
+            )
+        except Exception:
+            raise BlockError(
+                "aggregate_failed", "Aggregate results exceed the declared types."
+            ) from None
+        return Frame(result, schema)
+
+    def _execute(
+        self, config: AggregateConfig, inputs: PortValues, context: BlockContext
+    ) -> PortValues:
+        table = input_table(inputs)
+        result = self._apply(config, Frame(to_frame(table), table.data_schema))
+        return {"table": (from_frame(result.data, result.data_schema),)}
+
+    def _execute_frames(
+        self, config: AggregateConfig, inputs: FrameValues, context: BlockContext
+    ) -> FrameValues:
+        return {"table": (self._apply(config, input_frame(inputs)),)}
