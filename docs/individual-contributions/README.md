@@ -10,6 +10,8 @@ Every contributor must record their **personal** engineering design and implemen
 
 Copy [template](TEMPLATE.md) to `<github-handle>-iteration-N.md` after real work occurs. Link it from iteration/release contribution tables. Record substantial decisions, implementation, problems solved and unsuccessful experiments. Failed approaches with evidence are useful engineering work and should not be hidden.
 
+Issue #125 implementation evidence: [Al-Yousef, Iteration 6 column quality rules](Al-Yousef-iteration-6.md).
+
 Do not infer contributions from file ownership, commit count or this AI-generated repository foundation. No personal contribution records are asserted here. Verify each account of work with the contributor before release.
 
 Recorded implementation evidence: [Al-Yousef, Iteration 1 metadata](Al-Yousef-iteration-1.md). The record links the implementation, AI assistance, executed checks and PR review status.
@@ -27,6 +29,8 @@ unverified.
 Issue #33 validation-slice evidence: [Al-Yousef, Iteration 4 error recovery](Al-Yousef-iteration-4.md).
 Draft PR #81 includes implementation, recovery tests and current integration
 limits. Preview/run integration, independent review and acceptance remain pending.
+
+Issue #130 implementation evidence: [Al-Yousef, Iteration 5 configuration refactor](Al-Yousef-iteration-5.md).
 
 Issue #23 local preparation: [aboudka2003, Iteration 3 SQL source](aboudka2003-iteration-3.md).
 This records AI-assisted implementation and local verification; PR, CI and

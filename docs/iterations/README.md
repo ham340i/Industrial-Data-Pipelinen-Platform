@@ -35,6 +35,11 @@ Final Group Presentation, Peer Evaluations and Stakeholder Feedback: **2027-04-1
 
 Each directory contains README, demo, retrospective and testing evidence templates. Keep production code and tests in the shared application structure. Preserve the [original planning snapshots](../releases/README.md) and existing URLs. Release acceptance lives under [release-1](../release-1/README.md).
 
+## Release 2 evidence
+
+- Iteration 6 column quality rules [design](../architecture/column-quality-rules.md)
+  and [contribution record](../individual-contributions/Al-Yousef-iteration-6.md).
+
 ## Completion tags
 
 | Milestone | Planned tag |
@@ -42,7 +47,7 @@ Each directory contains README, demo, retrospective and testing evidence templat
 | Iteration 1 | `v0.1.0-iteration1` |
 | Iteration 2 | `v0.2.0-iteration2` |
 | Iteration 3 | `v0.3.0-iteration3` |
-| Iteration 4 / Release 1 | `v1.0.0-release1` |
+| Iteration 4 / Release 1 | `Release1` |
 
 No tags were created by this reorganization. Create a tag only after genuine completion and an explicit instruction from the repository owner. It must point to the exact `main` commit used for the demonstration/submission, with reviewed evidence linked from the iteration record. Never move a published tag silently.
 
