@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# AI contribution: 50% or more AI-generated
 """Test an isolated Compose stack; remove only its synthetic resources afterward."""
 
 import argparse
