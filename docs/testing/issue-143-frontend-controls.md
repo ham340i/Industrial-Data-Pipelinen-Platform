@@ -1,7 +1,6 @@
 # Frontend control refactoring verification (#143)
 
-Recorded November 30, 2026. Starting checkout: b51bd93. Changes are local and
-uncommitted on the existing refactor branch. This is local verification, not a
+Recorded November 30, 2026. Starting checkout: b51bd93. This is local verification, not a
 claim of CI, independent review, stakeholder acceptance or merge.
 
 ## Scope and design
