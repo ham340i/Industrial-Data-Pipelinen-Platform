@@ -2,6 +2,10 @@
 
 This page describes the system as implemented at Release 1.
 
+The Release 2 [column quality rules design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/column-quality-rules.md)
+extends run evidence with per-rule counts and bounded failing row positions.
+The executor emits the results and the run recorder persists them in SQLite.
+
 ## Guiding rule
 
 **The UI authors definitions. The engine executes definitions.** The executor and the block SDK run without React or any UI state, so a pipeline can be validated and run headlessly from Python or through the API.
@@ -53,6 +57,10 @@ flowchart TD
 | Persistence | Metadata models and migrations | [models](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/metadata/models.py), [migrations](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/migrations/versions) |
 
 Dependencies point downward: API modules import services and domain; blocks never import the API, the executor or the database.
+
+The builder's configuration form separates schema validation, field diagnostics,
+and field controls. The backend remains responsible for validating the pipeline
+before execution. See the [configuration form design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/configuration-form.md).
 
 ## Domain model (metadata)
 

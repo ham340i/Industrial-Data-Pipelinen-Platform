@@ -19,9 +19,22 @@ def test_catalog_matches_registered_public_contract(client: TestClient):
         assert metadata.sdk_version == 1
         assert metadata.config_schema
     assert response.headers["x-correlation-id"]
-    hidden = [block for block in blocks if not block["library_visible"]]
-    assert [block["block_id"] for block in hidden] == ["synthetic.add_constant"]
-    example = hidden[0]
+    hidden = {
+        block["block_id"]: block for block in blocks if not block["library_visible"]
+    }
+    assert set(hidden) == {"quality.rules", "synthetic.add_constant"}
+    schema = hidden["quality.rules"]["config_schema"]
+    rule_ref = schema["properties"]["rules"]["items"]["$ref"].rsplit("/", 1)[1]
+    discriminator = schema["$defs"][rule_ref]["discriminator"]
+    assert discriminator["propertyName"] == "kind"
+    assert set(discriminator["mapping"]) == {
+        "numeric_range",
+        "date_range",
+        "pattern",
+        "allowed_values",
+        "uniqueness",
+    }
+    example = hidden["synthetic.add_constant"]
     assert example["version"] == "1.0.0"
     assert example["inputs"][0]["name"] == "table"
     assert "amount" in example["config_schema"]["properties"]
