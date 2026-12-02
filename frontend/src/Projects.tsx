@@ -1,6 +1,4 @@
 // AI contribution: 50% or more AI-generated
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
   Button,
@@ -10,93 +8,62 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Link, useNavigate } from "react-router-dom";
-import { createProject, getProjects } from "./api/projects";
+import { Link } from "react-router-dom";
+import type { Project } from "./api/projects";
 import { selectedProject } from "./state/projectSelection";
-import { useEditorStore } from "./state/editor";
+import { useProjectCreation, useProjectList } from "./state/useProjects";
+type Creation = ReturnType<typeof useProjectCreation>;
+type List = ReturnType<typeof useProjectList>;
 
-export function Projects() {
-  const workspaceKey = useEditorStore((s) => s.workspaceKey);
-  const [name, setName] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [attempted, setAttempted] = useState(false);
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const projects = useQuery({
-    queryKey: ["projects", workspaceKey, offset],
-    queryFn: ({ signal }) => getProjects(offset, signal),
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const creation = useMutation({
-    mutationFn: createProject,
-    onSuccess: (project) => {
-      void queryClient.invalidateQueries({ queryKey: ["projects"] });
-      navigate(`/projects/${project.id}/builder`);
-    },
-  });
-  const normalized = name.trim();
-  const valid =
-    normalized.length > 0 &&
-    [...normalized].length <= 128 &&
-    !Array.from(name).some((char) => {
-      const code = char.codePointAt(0)!;
-      return code < 32 || (code >= 127 && code <= 159);
-    });
-  const lastProject = selectedProject();
+function ProjectNameField({ form }: { form: Creation }) {
+  const { name, creation, attempted, valid, changeName } = form;
   return (
-    <Stack spacing={3}>
-      <Typography component="h1" variant="h1">
-        Projects
-      </Typography>
-      <Typography color="text.secondary">
-        Create and reopen your local pipeline work.
-      </Typography>
-      {lastProject && (
-        <Button component={Link} to={`/projects/${lastProject}/builder`}>
-          Resume last project
+    <TextField
+      label="Project name"
+      value={name}
+      disabled={creation.isPending}
+      onChange={(event) => {
+        changeName(event.target.value);
+      }}
+      error={attempted && !valid}
+      helperText={
+        attempted && !valid
+          ? "Enter a name of 1–128 characters without control characters."
+          : "Up to 128 characters."
+      }
+    />
+  );
+}
+function CreateProjectForm() {
+  const form = useProjectCreation();
+  const { creation, submit } = form;
+  return (
+    <Paper variant="outlined" sx={{ p: 3 }}>
+      <Stack
+        component="form"
+        spacing={2}
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <Typography component="h2" variant="h2">
+          Create a project
+        </Typography>
+        <ProjectNameField form={form} />
+        {creation.isError && (
+          <Alert severity="error">{creation.error.message}</Alert>
+        )}
+        <Button type="submit" variant="contained" disabled={creation.isPending}>
+          {creation.isPending ? "Creating project…" : "Create project"}
         </Button>
-      )}
-      <Paper variant="outlined" sx={{ p: 3 }}>
-        <Stack
-          component="form"
-          spacing={2}
-          onSubmit={(event) => {
-            event.preventDefault();
-            setAttempted(true);
-            if (valid && !creation.isPending) creation.mutate(normalized);
-          }}
-        >
-          <Typography component="h2" variant="h2">
-            Create a project
-          </Typography>
-          <TextField
-            label="Project name"
-            value={name}
-            disabled={creation.isPending}
-            onChange={(event) => {
-              setName(event.target.value);
-              creation.reset();
-            }}
-            error={attempted && !valid}
-            helperText={
-              attempted && !valid
-                ? "Enter a name of 1–128 characters without control characters."
-                : "Up to 128 characters."
-            }
-          />
-          {creation.isError && (
-            <Alert severity="error">{creation.error.message}</Alert>
-          )}
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={creation.isPending}
-          >
-            {creation.isPending ? "Creating project…" : "Create project"}
-          </Button>
-        </Stack>
-      </Paper>
+      </Stack>
+    </Paper>
+  );
+}
+function ProjectListFeedback({ projects }: { projects: List["projects"] }) {
+  return (
+    <>
       {projects.isPending && (
         <Stack direction="row" spacing={2} role="status">
           <CircularProgress size={20} />
@@ -119,6 +86,38 @@ export function Projects() {
           {projects.error.message}
         </Alert>
       )}
+    </>
+  );
+}
+function ProjectCard({ project }: { project: Project }) {
+  return (
+    <Paper component="li" variant="outlined" sx={{ p: 3 }}>
+      <Stack spacing={1}>
+        <Typography
+          component="h3"
+          variant="h2"
+          sx={{ overflowWrap: "anywhere" }}
+        >
+          {project.name}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          Created {new Date(project.created_at).toLocaleString()}
+        </Typography>
+        <Button
+          component={Link}
+          to={`/projects/${project.id}/builder`}
+          sx={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+        >
+          Open {project.name}
+        </Button>
+      </Stack>
+    </Paper>
+  );
+}
+function SavedProjects({ list }: { list: List }) {
+  const { projects, offset } = list;
+  return (
+    <>
       {projects.data && (
         <Stack spacing={2}>
           <Typography component="h2" variant="h2">
@@ -133,54 +132,57 @@ export function Projects() {
           )}
           <Stack component="ul" spacing={2} sx={{ listStyle: "none", p: 0 }}>
             {projects.data.items.map((project) => (
-              <Paper
-                component="li"
-                key={project.id}
-                variant="outlined"
-                sx={{ p: 3 }}
-              >
-                <Stack spacing={1}>
-                  <Typography
-                    component="h3"
-                    variant="h2"
-                    sx={{ overflowWrap: "anywhere" }}
-                  >
-                    {project.name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Created {new Date(project.created_at).toLocaleString()}
-                  </Typography>
-                  <Button
-                    component={Link}
-                    to={`/projects/${project.id}/builder`}
-                    sx={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
-                  >
-                    Open {project.name}
-                  </Button>
-                </Stack>
-              </Paper>
+              <ProjectCard key={project.id} project={project} />
             ))}
           </Stack>
         </Stack>
       )}
-      <Stack direction="row" spacing={2}>
-        <Button
-          disabled={offset === 0 || projects.isFetching}
-          onClick={() => setOffset(Math.max(0, offset - 20))}
-        >
-          Previous page
+    </>
+  );
+}
+function ProjectPagination({ list }: { list: List }) {
+  const { projects, offset, setOffset } = list;
+  return (
+    <Stack direction="row" spacing={2}>
+      <Button
+        disabled={offset === 0 || projects.isFetching}
+        onClick={() => setOffset(Math.max(0, offset - 20))}
+      >
+        Previous page
+      </Button>
+      <Button
+        disabled={
+          !projects.data ||
+          offset + 20 >= projects.data.total ||
+          projects.isFetching
+        }
+        onClick={() => setOffset(offset + 20)}
+      >
+        Next page
+      </Button>
+    </Stack>
+  );
+}
+export function Projects() {
+  const list = useProjectList();
+  const lastProject = selectedProject();
+  return (
+    <Stack spacing={3}>
+      <Typography component="h1" variant="h1">
+        Projects
+      </Typography>
+      <Typography color="text.secondary">
+        Create and reopen your local pipeline work.
+      </Typography>
+      {lastProject && (
+        <Button component={Link} to={`/projects/${lastProject}/builder`}>
+          Resume last project
         </Button>
-        <Button
-          disabled={
-            !projects.data ||
-            offset + 20 >= projects.data.total ||
-            projects.isFetching
-          }
-          onClick={() => setOffset(offset + 20)}
-        >
-          Next page
-        </Button>
-      </Stack>
+      )}
+      <CreateProjectForm />
+      <ProjectListFeedback projects={list.projects} />
+      <SavedProjects list={list} />
+      <ProjectPagination list={list} />
     </Stack>
   );
 }

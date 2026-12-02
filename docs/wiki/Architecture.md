@@ -2,6 +2,12 @@
 
 This page describes the system as implemented at Release 1.
 
+Local Iteration 5 refactoring separates frontend request coordination into domain
+hooks and control presentation into focused components. The API/engine boundaries
+remain the same. See the [control code map](../frontend/workbench.md#control-responsibilities-143),
+[design](../design/issue-143-frontend-controls.md) and
+[local verification](../testing/issue-143-frontend-controls.md). Independent review
+and CI acceptance of this local change remain pending.
 The Release 2 [column quality rules design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/column-quality-rules.md)
 extends run evidence with per-rule counts and bounded failing row positions.
 The executor emits the results and the run recorder persists them in SQLite.

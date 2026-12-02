@@ -1,93 +1,12 @@
 // AI contribution: 50% or more AI-generated
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Stack, Typography } from "@mui/material";
-import { listPipelines, openPipeline, savePipeline } from "./api/pipelines";
-import { fingerprint, useEditorStore } from "./state/editor";
-import { serializeGraph } from "./state/graph";
+import { usePipelineControls } from "./state/usePipelineControls";
+type Controls = ReturnType<typeof usePipelineControls>;
 
-export function PipelineControls({ projectId }: { projectId: string }) {
-  const state = useEditorStore();
-  const [offset, setOffset] = useState(0);
-  const [message, setMessage] = useState<string | null>(null);
-  const queryClient = useQueryClient();
-  const list = useQuery({
-    queryKey: ["pipelines", state.workspaceKey, projectId, offset],
-    queryFn: ({ signal }) => listPipelines(projectId, offset, signal),
-    retry: false,
-  });
-  const dirty =
-    state.savedFingerprint !==
-    fingerprint(state.draftName, state.nodes, state.edges);
-  const hasEdits =
-    dirty &&
-    Boolean(
-      state.draftName ||
-      state.nodes.length ||
-      state.edges.length ||
-      state.pipelineId,
-    );
-  async function perform(kind: "save" | "copy" | "open", id?: string) {
-    const start = useEditorStore.getState();
-    if (start.busy || start.projectId !== projectId) return;
-    if (
-      kind === "open" &&
-      hasEdits &&
-      !window.confirm("Discard unsaved changes and open this pipeline?")
-    )
-      return;
-    const generation = start.generation;
-    start.setBusy(true);
-    setMessage(null);
-    const isCurrent = () => {
-      const now = useEditorStore.getState();
-      return now.projectId === projectId && now.generation === generation;
-    };
-    try {
-      const result =
-        kind === "open"
-          ? await openPipeline(projectId, id!)
-          : await savePipeline(
-              projectId,
-              start.draftName,
-              serializeGraph(start.nodes, start.edges),
-              kind === "save" && start.pipelineId && start.revision
-                ? { id: start.pipelineId, revision: start.revision }
-                : undefined,
-            );
-      if (isCurrent()) {
-        useEditorStore.getState().setBusy(false);
-        useEditorStore.getState().loadSaved(result);
-        setMessage(kind === "open" ? "Pipeline opened." : "Pipeline saved.");
-      }
-      await queryClient.invalidateQueries({
-        queryKey: ["pipelines", state.workspaceKey, projectId],
-      });
-    } catch (error) {
-      if (isCurrent())
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Request failed. Your draft is retained.",
-        );
-    } finally {
-      if (isCurrent()) useEditorStore.getState().setBusy(false);
-    }
-  }
-  function exportJSON() {
-    const blob = new Blob(
-      [JSON.stringify(serializeGraph(state.nodes, state.edges), null, 2)],
-      { type: "application/json" },
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "pipeline.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  }
+function PipelineActions({ controls }: { controls: Controls }) {
+  const { state, dirty, save, exportJSON } = controls;
   return (
-    <Stack spacing={2}>
+    <>
       <Typography>
         {state.pipelineId
           ? `Revision ${state.revision} · ${dirty ? "Unsaved changes" : "Saved"}`
@@ -97,13 +16,13 @@ export function PipelineControls({ projectId }: { projectId: string }) {
         <Button
           variant="contained"
           disabled={state.busy || !state.draftName.trim()}
-          onClick={() => void perform("save")}
+          onClick={() => void save()}
         >
           Save pipeline
         </Button>
         <Button
           disabled={state.busy || !state.pipelineId || !state.draftName.trim()}
-          onClick={() => void perform("copy")}
+          onClick={() => void save(true)}
         >
           Save a copy
         </Button>
@@ -114,6 +33,13 @@ export function PipelineControls({ projectId }: { projectId: string }) {
           Export JSON
         </Button>
       </Stack>
+    </>
+  );
+}
+function PipelineFeedback({ controls }: { controls: Controls }) {
+  const { state, message } = controls;
+  return (
+    <>
       {state.busy && <Typography role="status">Working…</Typography>}
       {message && (
         <Alert
@@ -126,6 +52,13 @@ export function PipelineControls({ projectId }: { projectId: string }) {
           {message}
         </Alert>
       )}
+    </>
+  );
+}
+function PipelineList({ controls }: { controls: Controls }) {
+  const { state, list, open } = controls;
+  return (
+    <>
       <Typography component="h2" variant="h2">
         Saved pipelines
       </Typography>
@@ -147,11 +80,18 @@ export function PipelineControls({ projectId }: { projectId: string }) {
         <Button
           key={p.id}
           disabled={state.busy}
-          onClick={() => void perform("open", p.id)}
+          onClick={() => void open(p.id)}
         >
           Open {p.name} (revision {p.revision})
         </Button>
       ))}
+    </>
+  );
+}
+function PipelinePagination({ controls }: { controls: Controls }) {
+  const { list, state, offset, setOffset } = controls;
+  return (
+    <>
       {list.data && list.data.total > 20 && (
         <Stack direction="row">
           <Button
@@ -168,6 +108,17 @@ export function PipelineControls({ projectId }: { projectId: string }) {
           </Button>
         </Stack>
       )}
+    </>
+  );
+}
+export function PipelineControls({ projectId }: { projectId: string }) {
+  const controls = usePipelineControls(projectId);
+  return (
+    <Stack spacing={2}>
+      <PipelineActions controls={controls} />
+      <PipelineFeedback controls={controls} />
+      <PipelineList controls={controls} />
+      <PipelinePagination controls={controls} />
       <Typography variant="body2">
         Change the pipeline name above and Save pipeline to rename it. Save a
         copy requires a different name.
