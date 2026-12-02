@@ -31,3 +31,22 @@ it.each(["false", 0, null])(
     });
   },
 );
+
+it("accepts preview capability for the audited rules block and rejects other quality metadata", async () => {
+  const quality = {
+    ...rowCountBlock,
+    block_id: "quality.rules",
+    block_type: "quality",
+    version: "1.0.0",
+    supports_preview: true,
+    preview_reason: null,
+  };
+  server.use(http.get(url, () => HttpResponse.json([quality])));
+  expect(await getBlocks()).toEqual([quality]);
+  server.use(
+    http.get(url, () =>
+      HttpResponse.json([{ ...quality, block_id: "quality.row_count" }]),
+    ),
+  );
+  await expect(getBlocks()).rejects.toMatchObject({ kind: "invalid-response" });
+});

@@ -14,6 +14,8 @@ Issue #125 implementation evidence: [Al-Yousef, Iteration 6 column quality rules
 
 Issue #141 implementation evidence: [Al-Yousef, Iteration 7 run quality report](Al-Yousef-iteration-7.md).
 
+Issue #142 implementation evidence: [Al-Yousef, Iteration 8 quality rule authoring and preview](Al-Yousef-iteration-8.md).
+
 Do not infer contributions from file ownership, commit count or this AI-generated repository foundation. No personal contribution records are asserted here. Verify each account of work with the contributor before release.
 
 Recorded implementation evidence: [Al-Yousef, Iteration 1 metadata](Al-Yousef-iteration-1.md). The record links the implementation, AI assistance, executed checks and PR review status.
@@ -31,6 +33,8 @@ unverified.
 Issue #33 validation-slice evidence: [Al-Yousef, Iteration 4 error recovery](Al-Yousef-iteration-4.md).
 Draft PR #81 includes implementation, recovery tests and current integration
 limits. Preview/run integration, independent review and acceptance remain pending.
+
+Issue #130 implementation evidence: [Al-Yousef, Iteration 5 configuration refactor](Al-Yousef-iteration-5.md).
 
 Issue #23 local preparation: [aboudka2003, Iteration 3 SQL source](aboudka2003-iteration-3.md).
 This records AI-assisted implementation and local verification; PR, CI and

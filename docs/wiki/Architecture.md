@@ -7,6 +7,9 @@ extends run evidence with per-rule counts and bounded failing row positions.
 The executor emits the results and the run recorder persists them in SQLite.
 The [run quality report](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/run-quality-report.md)
 serves the stored outcomes to the monitor for the selected workspace and run.
+The [quality rule editor and preview](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/quality-rule-authoring.md)
+use the same rule evaluator on a bounded sample to show failing positions
+before executing the pipeline.
 
 ## Guiding rule
 
@@ -59,6 +62,10 @@ flowchart TD
 | Persistence | Metadata models and migrations | [models](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/metadata/models.py), [migrations](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/migrations/versions) |
 
 Dependencies point downward: API modules import services and domain; blocks never import the API, the executor or the database.
+
+The builder's configuration form separates schema validation, field diagnostics,
+and field controls. The backend remains responsible for validating the pipeline
+before execution. See the [configuration form design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/configuration-form.md).
 
 ## Domain model (metadata)
 

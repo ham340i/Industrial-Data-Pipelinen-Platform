@@ -67,6 +67,10 @@ const BLOCK_TYPES = ["trigger", "source", "transform", "quality", "sink"];
 const optionalBoolean = (v: unknown) =>
   v === undefined || typeof v === "boolean";
 
+export function isQualityRules(blockId: unknown, version: unknown): boolean {
+  return blockId === "quality.rules" && version === "1.0.0";
+}
+
 /** A previewable block has no reason; any other block must explain why. */
 function previewFieldsValid(b: Record<string, unknown>): boolean {
   if (b.supports_preview === undefined) return true;
@@ -74,7 +78,9 @@ function previewFieldsValid(b: Record<string, unknown>): boolean {
   if (b.supports_preview)
     return (
       b.preview_reason === null &&
-      ["source", "transform"].includes(String(b.block_type))
+      (b.block_type === "source" ||
+        b.block_type === "transform" ||
+        (b.block_type === "quality" && isQualityRules(b.block_id, b.version)))
     );
   return typeof b.preview_reason === "string" && !!b.preview_reason.trim();
 }
