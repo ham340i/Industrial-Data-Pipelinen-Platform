@@ -56,6 +56,8 @@ export function fingerprint(
 }
 const initialState = {
   workspaceKey: null as string | null,
+  workspaceLoaded: false,
+  workspaceEpoch: 0,
   pipelineId: null,
   revision: null,
   savedFingerprint: null,
@@ -97,9 +99,10 @@ export const useEditorStore = create<EditorState>((set) => ({
       return {
         ...restored,
         workspaceKey,
+        workspaceLoaded: true,
+        workspaceEpoch: state.workspaceEpoch + 1,
         busy: false,
         generation: state.generation + 1,
-        workspaceEpoch: state.workspaceEpoch + 1,
       };
     }),
   setBusy: (busy) => set({ busy }),
@@ -145,6 +148,8 @@ export const useEditorStore = create<EditorState>((set) => ({
         : {
             ...initialState,
             workspaceKey: state.workspaceKey,
+            workspaceLoaded: state.workspaceLoaded,
+            workspaceEpoch: state.workspaceEpoch,
             projectId,
             generation: state.generation + 1,
           },
@@ -280,6 +285,8 @@ export const useEditorStore = create<EditorState>((set) => ({
         : {
             ...initialState,
             workspaceKey: state.workspaceKey,
+            workspaceLoaded: state.workspaceLoaded,
+            workspaceEpoch: state.workspaceEpoch,
             projectId: state.projectId,
             generation: state.generation + 1,
           },

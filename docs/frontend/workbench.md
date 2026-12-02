@@ -52,6 +52,33 @@ Requests time out after 10 seconds. Errors are classified as network, timeout, H
 
 Keep remote data in query hooks and editor-only state in Zustand. Add runtime validation for each new response contract. Do not store credentials or raw industrial datasets in browser storage. Integrate the future graph editor behind the builder route without coupling execution to React. See [ADR-0001](../architecture/decisions/ADR-0001-workbench-shell.md).
 
+## Control responsibilities (#143)
+
+The existing public panels compose focused view sections. Domain hooks in
+`frontend/src/state` coordinate requests and ephemeral state:
+
+| Hook or module | Responsibility |
+|---|---|
+| `useRunExecution.ts` | Execution-attempt identity, saved-revision guards, result polling and safe configuration recovery |
+| `usePipelineControls.ts` | Explicit save/copy/open actions, stale-response guards and saved-pipeline pagination |
+| `useWorkspaceSettings.ts` | Settings/picker mutations and ordered cache cleanup, workspace switching and list refresh |
+| `useRunHistory.ts` | History polling, explicit selection, pagination and combined history/detail refresh |
+| `useProjects.ts` | Project-name validation, creation and workspace-scoped listing |
+| `preview/` | Preview controls, recovery and result tables; the existing `state/preview.ts` retains request cancellation |
+| `canvas/` | Block ports, diagnostics, library entries and shared display contexts |
+
+Zustand remains the source of the draft; TanStack Query owns remote records.
+Initial workspace discovery adopts the root without resetting early input. An
+actual switch increments `workspaceEpoch`, remounts workspace pages and restores
+the appropriate draft. Query keys continue to include the workspace where they
+already did. Preview's full request identity still discards stale data immediately.
+
+The scoped ESLint rules enforce complexity at most 15 and at most 50 nonblank,
+noncomment lines per function across these controls and their extracted modules.
+No size or complexity exceptions were needed for this refactor. See the
+[design](../design/issue-143-frontend-controls.md) and
+[verification](../testing/issue-143-frontend-controls.md).
+
 ## Browser smoke tests
 
 After building, install Playwright Chromium and run the production-shell tests:

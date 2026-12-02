@@ -1,12 +1,6 @@
 // AI contribution: 50% or more AI-generated
 import { RunResult } from "./RunResult";
-import { useState, useSyncExternalStore } from "react";
-import {
-  onlineManager,
-  useIsFetching,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Alert,
   Button,
@@ -15,7 +9,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { getRun, isActiveRun, listRuns, type RunDetail } from "./api/runs";
+import { getRun, isActiveRun, type RunDetail } from "./api/runs";
 import { useEditorStore } from "./state/editor";
 
 const label = (state: string) =>
@@ -79,6 +73,98 @@ function SelectedRun({
     </Stack>
   );
 }
+import { useRunHistory } from "./state/useRunHistory";
+type History = ReturnType<typeof useRunHistory>;
+
+function HistoryFeedback({ history }: { history: History }) {
+  const { online, runs } = history;
+  return (
+    <>
+      {!online && (
+        <Alert severity="warning">
+          Offline. Displayed evidence may be stale; monitoring resumes when the
+          connection returns.
+        </Alert>
+      )}
+      {runs.isPending && <Typography role="status">Loading runs…</Typography>}
+      {runs.isError && (
+        <Alert severity="warning">
+          {runs.error.message}{" "}
+          {runs.data ? "Run list is stale." : "Run list is unavailable."}
+        </Alert>
+      )}
+      {runs.data?.length === 0 && (
+        <Typography>
+          No runs yet. Use Run saved pipeline to execute this graph and see
+          evidence here.
+        </Typography>
+      )}
+    </>
+  );
+}
+function HistoryPagination({ history }: { history: History }) {
+  const { runs, offset, setSelected, setOffset } = history;
+  return (
+    <Stack direction="row" spacing={1}>
+      <Button
+        disabled={(runs.data?.length ?? 0) < 20 || runs.isFetching}
+        onClick={() => {
+          setSelected(null);
+          setOffset(offset + 20);
+        }}
+      >
+        Previous 20 runs
+      </Button>
+      <Button
+        disabled={offset === 0 || runs.isFetching}
+        onClick={() => {
+          setSelected(null);
+          setOffset(Math.max(0, offset - 20));
+        }}
+      >
+        Next 20 runs
+      </Button>
+    </Stack>
+  );
+}
+function HistorySelection({
+  history,
+  projectId,
+  pipelineId,
+}: {
+  history: History;
+  projectId: string;
+  pipelineId: string;
+}) {
+  const { runId, selected, runs, setSelected } = history;
+  if (!runId) return null;
+  return (
+    <>
+      <TextField
+        select
+        label="Selected run"
+        value={runId}
+        onChange={(e) => setSelected(e.target.value)}
+        slotProps={{ select: { native: true } }}
+      >
+        {selected && !runs.data?.some((r) => r.id === selected) && (
+          <option value={selected}>{selected} (selected history)</option>
+        )}
+        {runs.data?.map((run) => (
+          <option key={run.id} value={run.id}>
+            {run.created_at} · {label(run.state)} · {run.id}
+          </option>
+        ))}
+      </TextField>
+      <SelectedRun
+        key={runId}
+        projectId={projectId}
+        pipelineId={pipelineId}
+        runId={runId}
+      />
+    </>
+  );
+}
 export function RunMonitor({
   projectId,
   pipelineId,
@@ -86,39 +172,7 @@ export function RunMonitor({
   projectId: string;
   pipelineId: string;
 }) {
-  const online = useSyncExternalStore(
-    (notify) => onlineManager.subscribe(notify),
-    () => onlineManager.isOnline(),
-  );
-  const [offset, setOffset] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
-  const queryClient = useQueryClient();
-  const runs = useQuery({
-    queryKey: ["runs", projectId, pipelineId, offset],
-    queryFn: ({ signal }) => listRuns(projectId, pipelineId, signal, offset),
-    gcTime: 0,
-    retry: false,
-    refetchInterval: 2000,
-  });
-  const runId = selected ?? runs.data?.[0]?.id;
-  const detailFetching = useIsFetching({
-    queryKey: ["run", projectId, pipelineId, runId],
-    exact: true,
-  });
-  async function refresh() {
-    await Promise.all([
-      runs.refetch(),
-      ...(runId
-        ? [
-            queryClient.refetchQueries({
-              queryKey: ["run", projectId, pipelineId, runId],
-              exact: true,
-              type: "active",
-            }),
-          ]
-        : []),
-    ]);
-  }
+  const history = useRunHistory(projectId, pipelineId);
   return (
     <Paper
       component="section"
@@ -135,76 +189,18 @@ export function RunMonitor({
           revisions; unsaved edits are preserved.
         </Typography>
         <Button
-          onClick={() => void refresh()}
-          disabled={runs.isFetching || detailFetching > 0}
+          onClick={() => void history.refresh()}
+          disabled={history.runs.isFetching || history.detailFetching > 0}
         >
           Refresh runs
         </Button>
-        {!online && (
-          <Alert severity="warning">
-            Offline. Displayed evidence may be stale; monitoring resumes when
-            the connection returns.
-          </Alert>
-        )}
-        {runs.isPending && <Typography role="status">Loading runs…</Typography>}
-        {runs.isError && (
-          <Alert severity="warning">
-            {runs.error.message}{" "}
-            {runs.data ? "Run list is stale." : "Run list is unavailable."}
-          </Alert>
-        )}
-        {runs.data?.length === 0 && (
-          <Typography>
-            No runs yet. Use Run saved pipeline to execute this graph and see
-            evidence here.
-          </Typography>
-        )}
-        <Stack direction="row" spacing={1}>
-          <Button
-            disabled={(runs.data?.length ?? 0) < 20 || runs.isFetching}
-            onClick={() => {
-              setSelected(null);
-              setOffset(offset + 20);
-            }}
-          >
-            Previous 20 runs
-          </Button>
-          <Button
-            disabled={offset === 0 || runs.isFetching}
-            onClick={() => {
-              setSelected(null);
-              setOffset(Math.max(0, offset - 20));
-            }}
-          >
-            Next 20 runs
-          </Button>
-        </Stack>
-        {runId && (
-          <>
-            <TextField
-              select
-              label="Selected run"
-              value={runId}
-              onChange={(e) => setSelected(e.target.value)}
-              slotProps={{ select: { native: true } }}
-            >
-              {selected && !runs.data?.some((r) => r.id === selected) && (
-                <option value={selected}>{selected} (selected history)</option>
-              )}
-              {runs.data?.map((run) => (
-                <option key={run.id} value={run.id}>
-                  {run.created_at} · {label(run.state)} · {run.id}
-                </option>
-              ))}
-            </TextField>
-            <SelectedRun
-              key={runId}
-              projectId={projectId}
-              pipelineId={pipelineId}
-              runId={runId}
-            />
-          </>
-        )}
+        <HistoryFeedback history={history} />
+        <HistoryPagination history={history} />
+        <HistorySelection
+          history={history}
+          projectId={projectId}
+          pipelineId={pipelineId}
+        />
       </Stack>
     </Paper>
   );

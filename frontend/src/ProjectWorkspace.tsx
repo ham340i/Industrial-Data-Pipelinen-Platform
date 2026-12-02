@@ -10,18 +10,16 @@ import {
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Builder } from "./Builder";
 import { ApiError } from "./api/client";
+import { useEditorStore } from "./state/editor";
 import { isProjectId, useProject } from "./api/projects";
 import {
   forgetProject,
   rememberProject,
   selectedProject,
 } from "./state/projectSelection";
-import { useEditorStore } from "./state/editor";
 
 export function BuilderEntry() {
-  // The saved selection is stored per workspace; re-read it once the
-  // workspace setting arrives instead of relying on a remount.
-  useEditorStore((s) => s.workspaceKey);
+  useEditorStore((state) => state.workspaceKey);
   const projectId = selectedProject();
   return projectId ? (
     <Navigate to={`/projects/${projectId}/builder`} replace />
@@ -30,8 +28,8 @@ export function BuilderEntry() {
   );
 }
 export function ProjectWorkspace() {
+  const workspaceKey = useEditorStore((state) => state.workspaceKey);
   const { projectId = "" } = useParams();
-  const workspaceKey = useEditorStore((s) => s.workspaceKey);
   const project = useProject(projectId);
   const missing =
     project.error instanceof ApiError && project.error.status === 404;

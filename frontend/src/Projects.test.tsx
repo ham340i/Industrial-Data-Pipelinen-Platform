@@ -36,27 +36,33 @@ function detail() {
 }
 describe("local projects", () => {
   it("restores the saved project once the workspace setting loads", async () => {
-    detail();
-    useEditorStore.setState({ workspaceKey: "/data/workspaces" });
+    const store = useEditorStore.getState();
+    store.switchWorkspace("C:/synthetic-workspace");
     rememberProject(project.id);
-    useEditorStore.getState().reset();
+    store.reset();
+    detail();
     let release = () => {};
     const loaded = new Promise<void>((resolve) => (release = resolve));
     server.use(
       http.get("http://127.0.0.1:8000/api/v1/settings/workspace", async () => {
         await loaded;
         return HttpResponse.json({
-          root_path: "/data/workspaces",
-          source: "environment",
+          root_path: "C:/synthetic-workspace",
+          source: "application",
           ready: true,
-          message: "Workspace ready",
-          allowed_roots: ["/data/workspaces"],
+          message: "Ready",
+          allowed_roots: [],
         });
       }),
     );
     renderApp("/builder");
-    await screen.findByRole("heading", { name: "Pipeline builder" });
-    release();
+    try {
+      expect(
+        screen.getByRole("textbox", { name: "Draft pipeline name" }),
+      ).toBeVisible();
+    } finally {
+      release();
+    }
     expect(
       await screen.findByText("Project: Synthetic inspection"),
     ).toBeVisible();

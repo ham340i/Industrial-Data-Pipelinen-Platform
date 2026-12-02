@@ -438,6 +438,16 @@ step in the CI rehearsal. `LPS_LOG_LEVEL` was validated but not forwarded;
 main's #105 now forwards it, and a test checks every accepted setting reaches
 `compose.yml`.
 
+## Issue #143 frontend controls
+
+OpenAI Codex inspected the issue and existing source, drafted the design, extracted
+domain hooks and presentation components, integrated the reviewed workspace-load
+distinction from PR #119, added regression coverage and scoped lint rules, and ran
+the recorded local checks. The user questioned and approved the design and
+authorized implementation. Independent human code review and remote CI remain
+pending. See [design](../docs/design/issue-143-frontend-controls.md),
+[verification](../docs/testing/issue-143-frontend-controls.md) and
+[contribution record](../docs/individual-contributions/joedaswagger-iteration-5.md).
 ## Frame-native blocks (#121)
 
 Tool: Claude Code, used by ham340i. AI contribution: 50% or more AI-generated for `app/blocks/frames.py` (boundary checks), the frame path in `app/blocks/base.py`, the shared Select/Rename/Filter implementations in `app/blocks/transforms.py`, the executor change and `tests/test_frame_native_blocks.py`.
