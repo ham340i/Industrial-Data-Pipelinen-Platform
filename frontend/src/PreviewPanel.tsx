@@ -27,6 +27,7 @@ import {
 import { useEditorStore } from "./state/editor";
 import { semanticDefinition } from "./state/validation";
 import { previewIdentity, usePreview } from "./state/preview";
+import { QualitySample } from "./QualitySample";
 
 function Results({ result }: { result: PreviewResult }) {
   const [tab, setTab] = useState("sample");
@@ -70,6 +71,7 @@ function Results({ result }: { result: PreviewResult }) {
         {result.source_read_bytes} bytes in {result.elapsed_ms} ms across{" "}
         {result.evaluated_node_ids.length} nodes.
       </Typography>
+      {result.quality_rules && <QualitySample rules={result.quality_rules} />}
       <Tabs
         value={tab}
         onChange={(_, value: string) => setTab(value)}
@@ -111,6 +113,9 @@ function Results({ result }: { result: PreviewResult }) {
           <Table size="small" stickyHeader aria-label={`Preview ${tab}`}>
             <TableHead>
               <TableRow>
+                {tab === "sample" && result.quality_rules && (
+                  <TableCell>Sample row</TableCell>
+                )}
                 {(tab === "sample"
                   ? result.data_schema.columns.map((c) => c.name)
                   : tab === "schema"
@@ -125,6 +130,11 @@ function Results({ result }: { result: PreviewResult }) {
               {tab === "sample"
                 ? result.rows.map((row, index) => (
                     <TableRow key={index}>
+                      {result.quality_rules && (
+                        <TableCell component="th" scope="row">
+                          {index + 1}
+                        </TableCell>
+                      )}
                       {result.data_schema.columns.map((c) => (
                         <TableCell
                           key={c.name}

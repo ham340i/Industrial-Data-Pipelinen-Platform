@@ -262,6 +262,15 @@ class PreviewObservation(Contract):
     read_bytes: int = Field(ge=0)
 
 
+class QualityPreviewRule(Contract):
+    """Rule results over a bounded, request-local input sample."""
+
+    rule_id: NonBlank
+    column: NonBlank
+    on_failure: Literal["warn", "fail"]
+    row_indices: tuple[Annotated[int, Field(ge=0)], ...]
+
+
 class BlockMetadata(BlockDescriptor):
     config_schema: dict[str, Any]
 

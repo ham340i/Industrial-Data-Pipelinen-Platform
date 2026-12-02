@@ -52,9 +52,8 @@ two. `{"min_rows":1,"max_rows":2}` admits exactly one or two rows and rejects
 zero or three. `{"policy":"fill","columns":["reading"],"fill_values":{"reading":0}}`
 requires an integer or number reading column; it does not coerce a string column.
 
-Preview is intentionally unsupported: a sampled table cannot establish full-input
-validity, and returning normal preview tables would expose full rows. Inspect
-the structured events/failures from a synthetic local run instead:
+The four blocks listed above do not support preview. Inspect their structured
+events and failures from a synthetic local run:
 
 ```sh
 python scripts/demo_data_quality.py
@@ -73,8 +72,9 @@ for the November 2 current-main recheck. Stakeholder acceptance remains unverifi
 
 `quality.rules@1.0.0` accepts a `rules` array. Each rule needs a unique `id`,
 the input `column`, the `kind` and `on_failure` set to `warn` or `fail`.
-Add the block to a pipeline definition through the API and validate the
-definition before running it.
+Add Quality Rules in the builder and use its rule-specific fields, or add the
+block to a pipeline definition through the API and validate the definition
+before running it.
 
 | Kind | Rule settings |
 | --- | --- |
@@ -92,4 +92,9 @@ dependent nodes.
 
 Each outcome records both counts and up to 20 failing row positions in input
 order, starting at zero. The [design note](architecture/column-quality-rules.md)
-describes persistence, redaction and the follow-up report and builder issues.
+describes persistence and redaction. The [run quality
+report](frontend/run-monitoring.md#quality-report) displays the stored
+results. Select the rules block and choose **Preview selected node** to
+evaluate the current draft against a bounded input sample. Its failing
+positions refer to the numbered rows in that sample. Preview is available
+when the upstream path supports sampling. See the [builder design](architecture/quality-rule-authoring.md).

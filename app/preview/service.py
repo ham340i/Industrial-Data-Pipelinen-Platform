@@ -11,7 +11,12 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.blocks.context import BlockContext
-from app.blocks.contracts import PortValues, PreviewObservation, Table
+from app.blocks.contracts import (
+    PortValues,
+    PreviewObservation,
+    QualityPreviewRule,
+    Table,
+)
 from app.blocks.errors import BlockError
 from app.blocks.registry import BlockRegistry, RegisteredBlock
 from app.metadata.database import Database
@@ -19,6 +24,7 @@ from app.metadata.models import Project, WorkspaceBinding
 from app.pipelines.models import Edge, GraphDraft, Node
 from app.pipelines.validation import diagnose
 from app.preview.errors import PreviewError
+from app.runs.redaction import redact
 from app.workspace import project_data_folder
 from app.workspace_storage import pipeline_data_folder, visible_project
 from app.metadata.models import Pipeline
@@ -45,6 +51,7 @@ SUPPORTED = frozenset(SOURCE_POLICIES) | frozenset(
         ("synthetic.add_constant", "1.0.0"),
     }
 )
+QUALITY_RULES = ("quality.rules", "1.0.0")
 SAFE_BLOCK_ERRORS = {
     "file_unavailable": "Input file is missing or unreadable.",
     "unsafe_resource": "Resource must be a supported file "
@@ -70,6 +77,8 @@ SAFE_BLOCK_ERRORS = {
     "invalid_inputs": "The sampled input does not match this block's port schema.",
     "invalid_outputs": "The block returned an invalid preview schema or sample.",
     "invalid_config": "The block configuration is invalid.",
+    "invalid_rule_column": "The sampled column type is incompatible with this rule.",
+    "invalid_rule_values": "Allowed values must match the sampled column type.",
     "unsupported_value": "A sampled value exceeds the supported scalar range.",
     "resource_unavailable": "The project's resource binding does not provide a file.",
 }
@@ -94,7 +103,13 @@ def _ancestors(graph: GraphDraft, node_id: str) -> set[str]:
             )
 
 
-def _previewable_block(node: Node, registry: BlockRegistry) -> RegisteredBlock:
+def _quality_target(node: Node, selected: str) -> bool:
+    return node.id == selected and (node.block_id, node.block_version) == QUALITY_RULES
+
+
+def _previewable_block(
+    node: Node, registry: BlockRegistry, selected: str
+) -> RegisteredBlock:
     try:
         block = registry.resolve(node.block_id, node.block_version)
     except BlockError:
@@ -104,17 +119,17 @@ def _previewable_block(node: Node, registry: BlockRegistry) -> RegisteredBlock:
             node_id=node.id,
         ) from None
     descriptor = block.descriptor
-    if not descriptor.supports_preview or descriptor.block_type in (
-        "sink",
-        "trigger",
-        "quality",
-    ):
+    quality = _quality_target(node, selected)
+    excluded_type = descriptor.block_type in ("sink", "trigger") or (
+        descriptor.block_type == "quality" and not quality
+    )
+    if not descriptor.supports_preview or excluded_type:
         raise PreviewError(
             "preview_unsupported",
             descriptor.preview_reason or "This block does not support preview.",
             node_id=node.id,
         )
-    if (node.block_id, node.block_version) not in SUPPORTED:
+    if not quality and (node.block_id, node.block_version) not in SUPPORTED:
         raise PreviewError(
             "preview_unsupported",
             "This block has no bounded upstream preview policy.",
@@ -204,9 +219,11 @@ def selected_plan(
     subset = GraphDraft(
         nodes=tuple(node for node in graph.nodes if node.id in ancestors), edges=edges
     )
-    # Check capability first so sinks/timers/quality gates always explain why
-    # they cannot be previewed, without reading any upstream resource.
-    blocks = {node.id: _previewable_block(node, registry) for node in subset.nodes}
+    # Admit only audited blocks. A rules block can evaluate the terminal sample.
+    blocks = {
+        node.id: _previewable_block(node, registry, payload.node_id)
+        for node in subset.nodes
+    }
     _check_selected_output(payload, blocks[payload.node_id])
     _check_static_validity(subset, registry)
     return _input_chain(payload.node_id, nodes, blocks, edges)
@@ -347,6 +364,7 @@ def preview(
     )
 
     observations: list[PreviewObservation] = []
+    quality_samples: list[tuple[QualityPreviewRule, ...]] = []
     values: PortValues = {}
     request_id = str(uuid4())
     for node, block in plan:
@@ -357,6 +375,11 @@ def preview(
             resolve_resource=_resolver(root, bindings),
             is_cancelled=stopped,
             observe_preview=observations.append,
+            observe_quality_preview=(
+                quality_samples.append
+                if _quality_target(node, payload.node_id)
+                else None
+            ),
         )
         try:
             context.check_cancelled()
@@ -370,6 +393,10 @@ def preview(
         raise PreviewError(
             "preview_failed", "The preview did not return valid source evidence."
         )
+    if len(quality_samples) != int(_quality_target(plan[-1][0], payload.node_id)):
+        raise PreviewError(
+            "preview_failed", "The preview did not record quality results."
+        )
     _check_displayable(table, payload.node_id)
     elapsed_ms = int((monotonic() - started) * 1000)
     logger.info(
@@ -378,7 +405,21 @@ def preview(
         len(plan),
         elapsed_ms,
     )
-    return _result(payload, table, observations[0], plan, elapsed_ms)
+    quality_rules = (
+        _public_preview_rules(quality_samples[0]) if quality_samples else None
+    )
+    return _result(payload, table, observations[0], plan, elapsed_ms, quality_rules)
+
+
+def _public_preview_rules(
+    results: tuple[QualityPreviewRule, ...],
+) -> tuple[QualityPreviewRule, ...]:
+    return tuple(
+        result.model_copy(
+            update={"rule_id": redact(result.rule_id), "column": redact(result.column)}
+        )
+        for result in results
+    )
 
 
 def _result(
@@ -387,6 +428,7 @@ def _result(
     observation: PreviewObservation,
     plan: list[tuple[Node, RegisteredBlock]],
     elapsed_ms: int,
+    quality_rules: tuple[QualityPreviewRule, ...] | None,
 ) -> PreviewResult:
     return PreviewResult(
         node_id=payload.node_id,
@@ -411,4 +453,5 @@ def _result(
         source_read_bytes=observation.read_bytes,
         elapsed_ms=elapsed_ms,
         evaluated_node_ids=tuple(node.id for node, _ in plan),
+        quality_rules=quality_rules,
     )

@@ -49,6 +49,53 @@ it("accepts a JSON schema explicitly scoped to its sample", () => {
   ).toBe("sample");
 });
 
+const rulesRequest: PreviewRequest = {
+  ...request,
+  definition: {
+    ...request.definition,
+    nodes: [
+      {
+        id: request.node_id,
+        block_id: "quality.rules",
+        block_version: "1.0.0",
+        config: { rules: [{ id: "required" }] },
+      },
+    ],
+  },
+};
+const qualityRule = {
+  rule_id: "required",
+  column: "value",
+  on_failure: "fail",
+  row_indices: [1],
+};
+
+it("accepts bounded, ordered quality positions on the rules block", () => {
+  const result = {
+    ...previewResult(rulesRequest),
+    quality_rules: [qualityRule],
+  };
+  expect(parsePreview(result, rulesRequest).quality_rules).toEqual([
+    qualityRule,
+  ]);
+  expect(() => parsePreview(result, request)).toThrow(
+    "invalid preview response",
+  );
+});
+
+it.each([[2], [0, 0], [1, 0], [-1]])(
+  "rejects invalid sample positions %j",
+  (...indices) => {
+    const result = {
+      ...previewResult(rulesRequest),
+      quality_rules: [{ ...qualityRule, row_indices: indices }],
+    };
+    expect(() => parsePreview(result, rulesRequest)).toThrow(
+      "invalid preview response",
+    );
+  },
+);
+
 it.each(["csv", "missing"])(
   "binds error recovery to the request snapshot for %s",
   async (nodeId) => {

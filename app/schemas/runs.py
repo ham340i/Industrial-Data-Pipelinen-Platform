@@ -2,9 +2,9 @@
 """Stable, versioned run status/detail response contracts (#27)."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 RunState = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 BlockState = Literal["queued", "running", "completed", "failed", "skipped"]
@@ -74,6 +74,28 @@ class RunDetail(RunSummary):
     blocks: list[RunBlockDetail]
     events: list[RunEventDetail]
     outputs: list[RunOutputLink]
+
+
+class RunQualityRule(_Response):
+    node_id: str
+    node_position: int = Field(ge=0)
+    position: int = Field(ge=0)
+    rule_id: str
+    kind: str
+    column_name: str
+    on_failure: Literal["warn", "fail"]
+    status: Literal["pass", "warning", "fail"]
+    passed_count: int = Field(ge=0)
+    failed_count: int = Field(ge=0)
+    row_indices: list[Annotated[int, Field(ge=0)]] = Field(max_length=20)
+
+
+class RunQualityReport(_Response):
+    schema_version: Literal[1] = 1
+    run_id: str
+    project_id: str
+    pipeline_id: str
+    results: list[RunQualityRule]
 
 
 class RunPage(_Response):
