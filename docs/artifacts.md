@@ -42,6 +42,28 @@ can reach DuckDB. CSV metadata is discoverable but CSV queries are rejected.
 Unknown columns, missing files, unsafe stored references and unsupported result
 values produce stable error envelopes without disclosing local paths.
 
+## Structured query check (#149)
+
+`POST /api/v1/artifacts/{artifact_id}/structured-query/validate` checks a
+structured query against the registered schema without reading the file.
+Running it is #128.
+
+```json
+{
+  "filters": [{"column": "value", "operator": "gt", "value": 10}],
+  "group_by": ["name"],
+  "aggregates": [{"column": "value", "function": "sum", "output_name": "total"}],
+  "sort": [{"column": "total", "direction": "desc"}],
+  "limit": 50
+}
+```
+
+Operators are `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `is_null` and `is_not_null`.
+Functions are `count`, `sum`, `mean`, `min` and `max`. A valid query returns its
+output columns and types. A refused one returns HTTP 422 with code
+`invalid_query` and a `field` such as `filters[0].value`. The rules are in
+[ADR-0008](architecture/decisions/ADR-0008-structured-output-queries.md).
+
 ## Example
 
 ```powershell

@@ -2,10 +2,10 @@
 """Read-only metadata and bounded local Parquet query endpoints (#28)."""
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 
 from app.artifacts.query import (
     ArtifactQuery,
@@ -13,14 +13,20 @@ from app.artifacts.query import (
     get_artifact,
     query_artifact,
 )
-from app.artifacts import ArtifactUnavailable
+from app.artifacts import ArtifactNotQueryable, ArtifactUnavailable
+from app.artifacts.structured import check_query, parse_query
 from app.workspace import effective_workspace_root
 from app.workspace_storage import pipeline_data_folder, visible_project
 from app.metadata.models import Project
 from app.artifacts.query import ArtifactNotFound
 from app.metadata.database import Database
 from app.projects import database
-from app.schemas.artifacts import ArtifactMetadataResponse, ArtifactQueryResponse
+from app.schemas.artifacts import (
+    ArtifactMetadataResponse,
+    ArtifactQueryResponse,
+    QueryColumnResponse,
+    StructuredQueryCheckResponse,
+)
 
 router = APIRouter(prefix="/api/v1/artifacts", tags=["artifacts"])
 
@@ -94,4 +100,36 @@ def artifact_query(
         offset=result.offset,
         limit=result.limit,
         has_more=result.has_more,
+    )
+
+
+@router.post(
+    "/{artifact_id}/structured-query/validate",
+    response_model=StructuredQueryCheckResponse,
+)
+def validate_structured_query(
+    artifact_id: UUID,
+    payload: Annotated[Any, Body()],
+    db: Annotated[Database, Depends(database)],
+) -> StructuredQueryCheckResponse:
+    """Check a structured query against the artifact schema without reading data.
+
+    The body is parsed here rather than by FastAPI so a refusal can name the
+    field (#149). Execution of the checked query is #128.
+    """
+    artifact = get_artifact(db, str(artifact_id))
+    require_visible_artifact(db, artifact)
+    if artifact.format != "parquet":
+        raise ArtifactNotQueryable("Only registered Parquet artifacts are queryable")
+    if artifact.schema is None:
+        raise ArtifactNotQueryable("Artifact schema is not available")
+    checked = check_query(artifact.schema, parse_query(payload))
+    return StructuredQueryCheckResponse(
+        artifact_id=artifact.id,
+        columns=[
+            QueryColumnResponse(name=c.name, dtype=c.dtype) for c in checked.output
+        ],
+        grouped=checked.grouped,
+        offset=checked.query.offset,
+        limit=checked.query.limit,
     )

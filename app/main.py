@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.artifacts import ArtifactNotFound, ArtifactNotQueryable, ArtifactUnavailable
 from app.artifacts.api import router as artifacts_router
+from app.artifacts.structured import QueryFieldError
 from app.blocks.catalog import executor, router as blocks_router
 from app.config import settings
 from app.connections.api import router as connections_router
@@ -184,6 +185,7 @@ def error_response(
     message: str,
     status_code: int,
     node_context: str | None = None,
+    field: str | None = None,
 ) -> JSONResponse:
     correlation_id = request.scope.get("correlation_id", str(uuid4()))
 
@@ -195,6 +197,7 @@ def error_response(
             message=message,
             correlation_id=correlation_id,
             node_context=node_context,
+            field=field,
         )
     )
 
@@ -208,7 +211,10 @@ def error_response(
         headers["Cache-Control"] = "no-store"
     return JSONResponse(
         status_code=status_code,
-        content=payload.model_dump(mode="json"),
+        # ``field`` appears only when set, so existing envelopes keep their shape.
+        content=payload.model_dump(
+            mode="json", exclude=None if field else {"error": {"field"}}
+        ),
         headers=headers,
     )
 
@@ -326,6 +332,19 @@ async def artifact_not_queryable_handler(
         code="artifact_not_queryable",
         message=str(exc),
         status_code=422,
+    )
+
+
+@app.exception_handler(QueryFieldError)
+async def query_field_error_handler(
+    request: Request, exc: QueryFieldError
+) -> JSONResponse:
+    return error_response(
+        request=request,
+        code="invalid_query",
+        message=exc.message,
+        status_code=422,
+        field=exc.field,
     )
 
 
