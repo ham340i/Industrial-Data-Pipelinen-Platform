@@ -52,6 +52,35 @@ The Polars and Arrow spike ([#13](https://github.com/ham340i/Industrial-Data-Pip
 
 Method, environment and raw results: [report](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/performance/issue-13-polars-arrow.md), [raw data](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/performance/issue-13-results.json), [reproducer](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/experiments/polars_arrow/README.md). These are synthetic fixtures, not partner workloads.
 
+## Release 2 Table versus frame-native baseline (#146)
+
+Measured November 29, 2026 after merged #121. Three fresh-process trials per
+size/path ran the same source → Select → Rename → Filter → Parquet chain.
+Only the three production transforms switch paths; the identical benchmark
+source/sink isolate their conversion cost. All 18 trials passed independent
+row/schema/order checks and identical lifecycle events.
+
+| Input rows | Table execution median [min–max], s | Native execution median [min–max], s | Whole-worker peak RSS median, Table / native MiB |
+|---|---|---|---|
+| 50,000 | 3.3377 [3.0525–3.7381] | 0.02365 [0.01749–0.03412] | 212.87 / 188.66 |
+| 150,000 | 9.1741 [8.8951–9.2056] | 0.03335 [0.02837–0.03442] | 338.27 / 216.77 |
+| 2,000,000 | 188.1136 [139.5948–188.7756] | 0.15550 [0.14746–0.27259] | 2,697.77 / 385.57 |
+
+Linux/WSL2, i7-10750H, Python 3.12.15, Polars 1.44.2, PyArrow 25.0.1;
+containers had two CPU equivalents, two Polars threads and 4 GiB RAM with no
+extra swap allowance. Execution excludes startup and independent verification:
+the 2M native worker took 5.91–9.83 seconds overall. Peak worker RSS includes
+verification. This is the Table fallback on the current engine, not an archived
+Release 1 checkout or a lazy/production-ingestion/UI comparison. Production
+limits are unchanged and no stakeholder capacity or universal speedup is claimed.
+
+[Method, interpretation and review status](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/performance/issue-146-results.md)
+· [raw observations](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/performance/issue-146-results.json)
+· [design and reproduction](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/performance/issue-146-harness.md).
+AI contribution: 50% or more AI-generated for this section; Codex ran the
+measurements and drafted the evidence at Karim's direction. Review and Taconics
+demonstration/signoff remain pending.
+
 ## Known limits
 
 - Execution is sequential within one process. Independent branches of a graph are not run in parallel.
