@@ -19,6 +19,8 @@ from app.artifacts.api import router as artifacts_router
 from app.artifacts.structured import QueryFieldError
 from app.blocks.catalog import executor, router as blocks_router
 from app.config import settings
+from app.connections.api import router as connections_router
+from app.connections.errors import ConnectionTestError
 from app.execution import InvalidPipeline
 from app.logging_config import configure_logging
 from app.metadata.database import Database
@@ -173,6 +175,7 @@ app.include_router(schedules_router)
 app.include_router(runs_router)
 app.include_router(artifacts_router)
 app.include_router(workspace_router)
+app.include_router(connections_router)
 
 
 def error_response(
@@ -200,8 +203,10 @@ def error_response(
 
     headers = {"X-Correlation-ID": correlation_id}
     # Unhandled dependency errors can bypass the preview send wrapper.
-    if request.url.path.endswith("/pipelines/preview") or request.url.path.startswith(
-        "/api/v1/settings/"
+    if (
+        request.url.path.endswith("/pipelines/preview")
+        or request.url.path.startswith("/api/v1/settings/")
+        or request.url.path.startswith("/api/v1/connections/")
     ):
         headers["Cache-Control"] = "no-store"
     return JSONResponse(
@@ -211,6 +216,15 @@ def error_response(
             mode="json", exclude=None if field else {"error": {"field"}}
         ),
         headers=headers,
+    )
+
+
+@app.exception_handler(ConnectionTestError)
+async def connection_exception_handler(
+    request: Request, exc: ConnectionTestError
+) -> JSONResponse:
+    return error_response(
+        request=request, code=exc.code, message=exc.message, status_code=exc.status
     )
 
 

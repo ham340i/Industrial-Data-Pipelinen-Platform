@@ -1,5 +1,35 @@
 # AI assistance disclosure
 
+## Issue #135: PostgreSQL connection setup (Iteration 5)
+
+December 1 follow-up: at the user's request, OpenAI Codex addressed Mena's six
+review findings with a driver wait deadline, SCRAM-only authentication, fixed error
+phrases, destination-environment refusal, a server-unavailable outcome and safe
+correlated logs. AI contribution: 50% or more AI-generated. Additional affected
+source files: `app/connections/deadline.py`, `app/connections/service.py`,
+`app/connections/errors.py`, `app/connections/api.py`, `tests/postgres_wire.py`,
+`tests/test_postgres_review_regressions.py`, `tests/test_postgres_connections.py`
+and `tests/test_postgres_connection_api.py`. Design, security/operator documents,
+contribution and verification records are also AI-assisted. Codex performs the
+reported automated validation; independent re-review and human demonstration
+are not inferred.
+
+AI contribution: 50% or more AI-generated. Tool: OpenAI Codex. At aboudka2003's
+request, Codex designed and implemented the schema, environment secret resolver,
+connection probe, static error classification and origin boundary; wrote the
+unit/API/security/real-service tests; configured the PostgreSQL CI service;
+updated the locked dependencies, operator guide, Wiki sources and contribution
+evidence; and executed the checks in
+[the verification record](../docs/testing/issue-135-postgres-connections.md).
+
+AI-assisted source files: `app/connections/__init__.py`, `api.py`, `errors.py`,
+`service.py`, `app/schemas/connections.py`, `app/main.py`, `app/logging_config.py`,
+`tests/test_postgres_connections.py`, `tests/test_postgres_connection_api.py`,
+`tests/test_postgres_connection_integration.py`. Configuration and documentation
+in this change are also AI-assisted. No independent student implementation,
+manual verification, learning demonstration, technical review or stakeholder
+acceptance is assumed. Planned reviewer: adamoug.
+
 Disclose meaningful AI assistance in each affected issue and PR, including generated code, designs, documentation, debugging and tests. Use `None` if no meaningful assistance occurred. Do not infer or retroactively attribute historical work to AI.
 
 ```text

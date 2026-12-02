@@ -1,5 +1,24 @@
 # Security
 
+PR #165 review follow-up requires SCRAM authentication in every SSL mode, refuses
+`PGHOSTADDR`/`PGSERVICE` destination overrides and bounds post-login I/O with a
+three-second client deadline. Quoted names cannot select diagnostic categories;
+logs retain only outcome, exception class, validated SQLSTATE and correlation ID.
+See the [connection test policy](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/postgres-connections.md).
+
+## PostgreSQL connection tests (Release 2, #135)
+
+The local API accepts public connection settings and an `env:LPS_SECRET_<NAME>`
+reference. Only the API environment resolves that password; no password or DSN
+is accepted by the endpoint or stored in metadata, graphs, responses or logs.
+Psycopg runs a constant read-only `SELECT 1`, then closes the session. Static
+correlated error codes replace private driver diagnostics. SSL defaults to
+`verify-full`; downgrade modes are refused. Four probes may run per API process,
+and untrusted browser origins are rejected. The API stays loopback-published:
+trusted local callers choose the destination and secret; shared deployment
+requires authentication and destination authorization. Use least-privilege
+database roles and a trusted CA. See [configuration, limits and failure codes](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/postgres-connections.md).
+
 ## Context and threat model
 
 The product is a single-user tool that runs on one workstation. Assets are the partner's manufacturing data, database files, pipeline definitions, run logs and published outputs. The realistic threats are:

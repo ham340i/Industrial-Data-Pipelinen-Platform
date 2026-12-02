@@ -16,6 +16,13 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
+class PrivatePostgresDiagnostics(logging.Filter):
+    """Libpq diagnostics can quote secrets, hosts and server-supplied text (#135)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return False
+
+
 def configure_logging(level: str = "INFO") -> None:
     """Send ``app.*`` records to stderr at ``level``; safe to call repeatedly."""
     chosen = level.upper() if level.upper() in LEVELS else "INFO"
@@ -23,6 +30,7 @@ def configure_logging(level: str = "INFO") -> None:
         {
             "version": 1,
             "disable_existing_loggers": False,
+            "filters": {"private_postgres": {"()": PrivatePostgresDiagnostics}},
             "formatters": {"standard": {"format": LOG_FORMAT}},
             "handlers": {
                 "stderr": {
@@ -32,8 +40,10 @@ def configure_logging(level: str = "INFO") -> None:
                 }
             },
             "loggers": {
+                # Outcome codes are logged by app.*; raw driver records are private.
+                "psycopg": {"filters": ["private_postgres"]},
                 # Propagation stays on so test and host handlers still see records.
-                "app": {"handlers": ["stderr"], "level": chosen, "propagate": True}
+                "app": {"handlers": ["stderr"], "level": chosen, "propagate": True},
             },
         }
     )

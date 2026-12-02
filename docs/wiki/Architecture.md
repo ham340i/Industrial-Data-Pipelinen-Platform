@@ -2,12 +2,20 @@
 
 This page describes the system as implemented at Release 1.
 
+Release 2 issue [#135](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/issues/135)
+adds an ephemeral PostgreSQL connection test boundary. The connections router
+validates public settings, resolves a dedicated API environment secret, probes
+through psycopg and closes the session. It writes neither SQLite metadata nor
+portable definitions. See the [design and alternatives](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/design/issue-135-postgres-connections.md)
+and [operator contract](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/postgres-connections.md).
+
 Local Iteration 5 refactoring separates frontend request coordination into domain
 hooks and control presentation into focused components. The API/engine boundaries
 remain the same. See the [control code map](../frontend/workbench.md#control-responsibilities-143),
 [design](../design/issue-143-frontend-controls.md) and
 [local verification](../testing/issue-143-frontend-controls.md). Independent review
 and CI acceptance of this local change remain pending.
+
 The Release 2 [column quality rules design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/architecture/column-quality-rules.md)
 extends run evidence with per-rule counts and bounded failing row positions.
 The executor emits the results and the run recorder persists them in SQLite.
@@ -25,7 +33,8 @@ flowchart TD
     end
     subgraph API[FastAPI process on loopback]
         MW[Middleware<br/>correlation ID, request log,<br/>preview body and concurrency limits]
-        R[Routers<br/>projects, pipelines, validate, preview,<br/>execute and timer, schedules, runs, artifacts, blocks, settings]
+        R[Routers<br/>projects, pipelines, validate, preview,<br/>execute and timer, schedules, runs, artifacts, blocks, settings, connections]
+        C[Ephemeral PostgreSQL probe<br/>validated settings and environment secret]
         V[Pipeline validation]
         P[Bounded preview service]
         S[Run service and timer scheduler]
@@ -35,11 +44,13 @@ flowchart TD
     end
     DB[(SQLite metadata<br/>SQLAlchemy and Alembic)]
     WS[(Project workspace folder<br/>inputs and Parquet or CSV outputs)]
+    PG[(Operator-selected PostgreSQL)]
     UI -->|REST and JSON| MW --> R
     R --> V
     R --> P --> K
     R --> S --> X --> K
     R --> A
+    R --> C -->|constant SELECT 1, then close| PG
     V --> K
     X -->|Polars frames| K
     K -->|read and atomic write| WS
