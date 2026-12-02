@@ -1,5 +1,5 @@
 # AI contribution: 50% or more AI-generated
-"""Stable artifact metadata and bounded-query response contracts (#28)."""
+"""Stable artifact metadata and bounded-query response contracts (#28, #149)."""
 
 from datetime import datetime
 from typing import Literal
@@ -39,3 +39,20 @@ class ArtifactQueryResponse(_Response):
     offset: int
     limit: int
     has_more: bool
+
+
+class QueryColumnResponse(_Response):
+    name: str
+    dtype: Literal["string", "integer", "number", "boolean"]
+
+
+class StructuredQueryCheckResponse(_Response):
+    """A structured query that passed every schema check (#149)."""
+
+    schema_version: Literal[1] = 1
+    artifact_id: str
+    valid: Literal[True] = True
+    columns: list[QueryColumnResponse]
+    grouped: bool
+    offset: int
+    limit: int
