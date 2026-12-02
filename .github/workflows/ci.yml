@@ -93,7 +93,28 @@
             "if-no-files-found": "error"
           }
         }
-      ]
+      ],
+      "services": {
+        "postgres": {
+          "image": "postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+          "env": {
+            "POSTGRES_USER": "lps_test",
+            "POSTGRES_DB": "lps_synthetic",
+            "POSTGRES_PASSWORD": "synthetic-ci-only-postgres-135",
+            "POSTGRES_INITDB_ARGS": "--auth-host=scram-sha-256"
+          },
+          "ports": [
+            "5432:5432"
+          ],
+          "options": "--health-cmd \"pg_isready -U lps_test -d lps_synthetic\" --health-interval 5s --health-timeout 5s --health-retries 12"
+        }
+      },
+      "env": {
+        "LPS_TEST_POSTGRES_HOST": "127.0.0.1",
+        "LPS_TEST_POSTGRES_PORT": "5432",
+        "LPS_SECRET_CI_POSTGRES": "synthetic-ci-only-postgres-135",
+        "LPS_REQUIRE_POSTGRES_TESTS": "1"
+      }
     },
     "frontend": {
       "name": "Frontend checks",

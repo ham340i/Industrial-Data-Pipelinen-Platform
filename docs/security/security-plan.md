@@ -1,6 +1,6 @@
 # Security plan
 
-Status: local product controls implemented and tested for the Release 1 file, SQL, artifact and configuration boundaries ([issue #32 evidence](../testing/issue-32-security-boundaries.md)). Authentication, authorization and network connectors remain out of scope.
+Status: local product controls implemented and tested for the Release 1 file, SQL, artifact and configuration boundaries ([issue #32 evidence](../testing/issue-32-security-boundaries.md)). Release 2 adds an API-only [PostgreSQL connection probe](../postgres-connections.md) under #135. Shared-deployment authentication/authorization and PostgreSQL data ingestion remain separate work.
 
 ## Threat model to validate
 
@@ -49,8 +49,9 @@ If exposure is suspected: privately notify the repository owner without posting 
 - **Credential-free definitions.** `app/secret_policy.py` is the one
   key-name policy for block configuration, saved definitions and the SQL
   source; definitions also refuse absolute or home-relative paths and URLs
-  with embedded credentials. Environment variables carry only public
-  settings; `.env.example` files are tested to stay that way.
+  with embedded credentials. `.env.example` files contain only public settings.
+  PostgreSQL connection tests separately resolve dedicated `LPS_SECRET_`
+  variables inside the API process, never inside a graph or frontend setting.
 - **Redaction.** Run messages pass through `app/runs/redaction.py`
   (credential key/value pairs including compound names, URL userinfo,
   Authorization headers, machine paths). Logs record exception types, not
