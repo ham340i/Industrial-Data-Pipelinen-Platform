@@ -1,5 +1,9 @@
 # Representative local workload benchmark (#35)
 
+Release 2 adds the [Table-fallback versus frame-native chain harness (#146)](../../docs/performance/issue-146-harness.md)
+for 50k/150k/2M rows. Its source/transforms/sink comparison is a separate profile;
+the original #35 executor/telemetry/preview/query profile remains available below.
+
 This isolated experiment exercises the production executor, SQLite telemetry,
 registered Parquet artifacts, bounded DuckDB queries and selected-source preview.
 It changes no production defaults and adds no dependencies. Inputs are synthetic;
