@@ -149,6 +149,8 @@ class Schedule(Base):
     missed_run_policy: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now)
+    # When the background runner last ran or skipped this schedule (#129).
+    last_handled_at: Mapped[datetime | None]
 
 
 class WorkspaceBinding(Base):

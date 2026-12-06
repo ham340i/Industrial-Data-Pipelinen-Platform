@@ -94,9 +94,8 @@ If logs report temporary cleanup failure, stop affected execution and inspect
 leftovers, after confirming no worker is using them. Published targets are not
 temporary cleanup candidates. Do not purge the workspace indiscriminately.
 
-Timer Stop can report `409 timer_stop_timed_out` while a block finishes. During a
-scheduler drain, starts return `409 timer_scheduler_draining`. Shutdown has one
-30-second timer-drain deadline; timeout reports incomplete shutdown and retains
+Shutdown stops the schedule runner (#129) with one 30-second deadline for
+scheduled runs in flight; timeout reports incomplete shutdown and retains
 database ownership for active workers. Wait for cooperative completion and retry
 draining. Process termination is the fallback for a permanently stuck block and
 may leave interrupted run evidence and temporary files for recovery on restart.

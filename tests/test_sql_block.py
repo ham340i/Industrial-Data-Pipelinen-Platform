@@ -294,14 +294,16 @@ def test_internal_conversion_bug_is_not_schema_mismatch(
     assert failure.value.failure.code == "execution_failed"
 
 
-def test_timer_tick_executes_sql_in_project_workspace(
+def test_scheduled_run_executes_sql_in_project_workspace(
     client: TestClient, database: Path, monkeypatch: pytest.MonkeyPatch
 ):
     from app.execution import Cancellation
-    from app.runs.scheduler import _Timer
+    from uuid import uuid4
 
-    # Reuse the manual execution integration's saved SQL workflow, then drive
-    # one timer tick synchronously so this regression needs no timing sleeps.
+    from app.schedules.execution import run_latest
+
+    # Reuse the manual execution integration's saved SQL workflow, then start
+    # one scheduled run synchronously so this regression needs no timing sleeps.
     test_real_saved_release_graph_executes_and_reruns(
         client, database, monkeypatch, database
     )
@@ -314,9 +316,10 @@ def test_timer_tick_executes_sql_in_project_workspace(
     db = app.state.database
     with db.transaction() as session:
         revision = session.execute(select(PipelineRevision)).scalar_one()
-        revision_id, pipeline_id = revision.id, revision.pipeline_id
-    timer = _Timer(db, executor, pipeline_id, revision_id, 30)
-    timer._run_once(Cancellation())
+        pipeline_id = revision.pipeline_id
+    run_latest(
+        db, executor, pipeline_id, run_id=str(uuid4()), cancellation=Cancellation()
+    )
     with db.transaction() as session:
         runs = session.execute(select(Run)).scalars().all()
         assert len(runs) == 3

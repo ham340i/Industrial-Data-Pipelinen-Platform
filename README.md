@@ -17,7 +17,7 @@ CI runs on every pull request and push to `main`: repository and documentation c
 
 ## Project summary
 
-Local Pipeline Studio is a local-first visual ETL workbench for manufacturing data. A process specialist draws a pipeline as a graph of blocks (file and SQL sources, column and row transforms, joins and aggregates, data-quality checks, CSV and Parquet sinks), validates it, previews any step on a bounded sample, runs it on their own workstation manually or on a timer, follows block-by-block run evidence, and publishes governed Parquet outputs that analysts can query. Nothing leaves the machine: there is no cloud service, no account and no telemetry, and pipeline definitions are portable files that never contain credentials.
+Local Pipeline Studio is a local-first visual ETL workbench for manufacturing data. A process specialist draws a pipeline as a graph of blocks (file and SQL sources, column and row transforms, joins and aggregates, data-quality checks, CSV and Parquet sinks), validates it, previews any step on a bounded sample, runs it on their own workstation manually or on a stored cron schedule that survives restarts, follows block-by-block run evidence, and publishes governed Parquet outputs that analysts can query. Nothing leaves the machine: there is no cloud service, no account and no telemetry, and pipeline definitions are portable files that never contain credentials.
 
 ## Developer getting started guide
 

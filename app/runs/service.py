@@ -49,10 +49,15 @@ def execute_revision(
     cancellation: Cancellation | None = None,
     resolve_resource: Callable[[str], Path] | None = None,
     workspace_root: Path | None = None,
+    run_id: str | None = None,
 ) -> RunOutcome:
-    """Execute one immutable revision; invalid pipelines create no run row."""
+    """Execute one immutable revision; invalid pipelines create no run row.
+
+    ``run_id`` lets a caller that logs failures, such as the schedule runner
+    (#129), know the ID before the run starts. A new one is made if omitted.
+    """
     definition = load_definition(db, revision_id)
-    run_id = str(uuid4())
+    run_id = run_id or str(uuid4())
     token = cancellation or Cancellation()
     recorder = RunRecorder(db, run_id, revision_id, definition)
     try:

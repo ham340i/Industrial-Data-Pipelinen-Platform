@@ -1,5 +1,11 @@
 # Manual and Timer triggers, execute API: issue #29
 
+> **Timer superseded (#129).** The in-memory timer and its `/timer` endpoints
+> described below were removed in Release 2. Stored cron schedules run in the
+> background instead: see [ADR-0009](decisions/ADR-0009-background-schedule-runner.md).
+> The execute API and the trigger blocks are unchanged. This page is kept as
+> the Release 1 design record.
+
 Lets an operator start a saved, validated pipeline definition without
 editing its source - either on demand, or on a simple local interval -
 without a new scheduling framework.
