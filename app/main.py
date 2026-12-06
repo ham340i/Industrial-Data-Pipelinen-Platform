@@ -34,6 +34,7 @@ from app.projects import ProjectNotFound, router as projects_router
 from app.preview.api import PreviewBoundaryMiddleware, router as preview_router
 from app.runs import recover_interrupted
 from app.runs.api import RunNotFound, router as runs_router
+from app.runs.compare import RunsNotComparable
 from app.runs.scheduler import TimerScheduler, TimerShutdownTimedOut
 from app.schedules.api import router as schedules_router
 from app.schemas.errors import ApiError, ErrorEnvelope
@@ -252,6 +253,8 @@ def invalid_request_message(path: str) -> str:
             "schema_version 1 and well-formed nodes and edges. Remove "
             "credentials and machine paths from configuration."
         )
+    if path.endswith("/runs/compare"):
+        return "Invalid comparison request. Send two run IDs as the a and b parameters."
     if "/schedules" in path:
         return (
             "Invalid schedule request. Send cron_expression, time_zone, "
@@ -308,6 +311,19 @@ async def run_not_found_handler(request: Request, exc: RunNotFound) -> JSONRespo
         code="run_not_found",
         message="Run was not found.",
         status_code=404,
+    )
+
+
+@app.exception_handler(RunsNotComparable)
+async def runs_not_comparable_handler(
+    request: Request, exc: RunsNotComparable
+) -> JSONResponse:
+    return error_response(
+        request=request,
+        code="runs_not_comparable",
+        message="These runs belong to different pipelines. "
+        "Choose two runs of the same pipeline.",
+        status_code=422,
     )
 
 

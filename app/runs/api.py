@@ -1,19 +1,23 @@
 # AI contribution: 50% or more AI-generated
-"""Read-only run status and detail endpoints over persisted telemetry (#27)."""
+"""Read-only run status, detail and comparison endpoints (#27, #127)."""
 
+import logging
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import Select, func, select
+from sqlalchemy.orm import Session
 
 from app.metadata.database import Database
 from app.metadata.models import Pipeline, PipelineRevision, Project, Run
 from app.workspace_storage import projects_filter, visible_project
+from app.runs.compare import compare_runs
 from app.runs.redaction import redact
 from app.projects import database
 from app.schemas.runs import (
     RunBlockDetail,
+    RunComparison,
     RunDetail,
     RunEventDetail,
     RunFailure,
@@ -23,6 +27,7 @@ from app.schemas.runs import (
     RunSummary,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/runs", tags=["runs"])
 
 
@@ -54,8 +59,8 @@ def summarize(run: Run) -> RunSummary:
     )
 
 
-def describe(run: Run) -> RunDetail:
-    blocks = [
+def block_details(run: Run) -> list[RunBlockDetail]:
+    return [
         RunBlockDetail(
             position=b.position,
             node_id=b.node_id,
@@ -71,10 +76,13 @@ def describe(run: Run) -> RunDetail:
         )
         for b in run.blocks
     ]
+
+
+def describe(run: Run) -> RunDetail:
     outputs = sorted(run.outputs, key=lambda item: (item.created_at, item.id))
     return RunDetail(
         **summarize(run).model_dump(),
-        blocks=blocks,
+        blocks=block_details(run),
         events=[RunEventDetail.model_validate(event) for event in run.events],
         outputs=[RunOutputLink.model_validate(output) for output in outputs],
     )
@@ -129,16 +137,58 @@ def list_runs(
         )
 
 
+def visible_run(session: Session, db: Database, run_id: UUID) -> Run:
+    """The run, if it exists in the active workspace.
+
+    Raises:
+        RunNotFound: no such run, or it belongs to another workspace; the two
+            are indistinguishable so other workspaces' run IDs are not exposed.
+    """
+    run = session.get(Run, str(run_id))
+    if run is None or not visible_project(run.pipeline_revision.pipeline.project, db):
+        raise RunNotFound()
+    return run
+
+
+# Declared before /{run_id}, which would otherwise take "compare" as a run ID.
+@router.get("/compare", response_model=RunComparison)
+def compare(
+    db: Annotated[Database, Depends(database)],
+    a: Annotated[UUID, Query(description="The earlier or reference run.")],
+    b: Annotated[UUID, Query(description="The run to explain against run A.")],
+) -> RunComparison:
+    """Per-block duration, rows in/out and state of two runs of one pipeline (#127).
+
+    Every change is B minus A. Blocks only in one run are reported as added or
+    removed. Runs of different pipelines are refused with
+    ``runs_not_comparable``.
+    """
+    with db.transaction() as session:
+        run_a = visible_run(session, db, a)
+        run_b = visible_run(session, db, b)
+        result = compare_runs(
+            summarize(run_a),
+            block_details(run_a),
+            summarize(run_b),
+            block_details(run_b),
+        )
+    changed = sum(1 for row in result.blocks if row.presence != "both")
+    logger.info(
+        "Compared runs %s and %s of pipeline %s: %d blocks, %d added or removed",
+        result.a.id,
+        result.b.id,
+        result.pipeline_id,
+        len(result.blocks),
+        changed,
+    )
+    return result
+
+
 @router.get("/{run_id}", response_model=RunDetail)
 def get_run(run_id: UUID, db: Annotated[Database, Depends(database)]) -> RunDetail:
     """Full evidence for one run: block states, redacted log and artifacts."""
     with db.transaction() as session:
-        run = session.get(Run, str(run_id))
-        if run is None or not visible_project(
-            run.pipeline_revision.pipeline.project, db
-        ):
-            raise RunNotFound()
-        return describe(run)
+        return describe(visible_run(session, db, run_id))
 
 
 @router.get("/{run_id}/log")
@@ -147,11 +197,7 @@ def download_run_log(
 ) -> Response:
     """Download every persisted event and block result, with redaction retained."""
     with db.transaction() as session:
-        run = session.get(Run, str(run_id))
-        if run is None or not visible_project(
-            run.pipeline_revision.pipeline.project, db
-        ):
-            raise RunNotFound()
+        run = visible_run(session, db, run_id)
         lines = [
             f"Run {run.id}",
             f"Result: {run.state}",
