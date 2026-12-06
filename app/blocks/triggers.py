@@ -45,18 +45,18 @@ class TimerTriggerConfig(BlockConfig):
     interval_seconds: int = Field(
         ge=1,
         le=86400,
-        description="Seconds between runs while the local service is running "
-        "(1 second to 24 hours). No cron or distributed scheduling.",
+        description="Kept so pipelines saved in Release 1 stay valid. Nothing "
+        "starts runs from it any more: use a schedule (#129) instead.",
     )
 
 
 class TimerTrigger(Block[TimerTriggerConfig]):
-    """Starts a run on a bounded, single-process interval.
+    """Release 1 interval trigger, kept so saved pipelines stay valid.
 
-    The interval is declarative config read by ``app.runs.scheduler`` when a
-    timer is started for the owning pipeline; this block's own execution
-    contributes nothing but the control signal that starts the run, exactly
-    like ``ManualTrigger``.
+    The in-memory timer that read ``interval_seconds`` was replaced by stored
+    cron schedules (#129, ADR-0009), which belong to the pipeline rather than
+    to a node. Like ``ManualTrigger``, executing this block only emits the
+    control signal that starts the run.
     """
 
     config_model = TimerTriggerConfig

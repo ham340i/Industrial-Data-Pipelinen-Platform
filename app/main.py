@@ -34,7 +34,7 @@ from app.projects import ProjectNotFound, router as projects_router
 from app.preview.api import PreviewBoundaryMiddleware, router as preview_router
 from app.runs import recover_interrupted
 from app.runs.api import RunNotFound, router as runs_router
-from app.runs.scheduler import TimerScheduler, TimerShutdownTimedOut
+from app.schedules.runner import ScheduleRunner, ScheduleShutdownTimedOut
 from app.schedules.api import router as schedules_router
 from app.schemas.errors import ApiError, ErrorEnvelope
 from app.schemas.health import HealthResponse
@@ -110,8 +110,12 @@ class CorrelationIdMiddleware:
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.database = None
-    application.state.scheduler = None
+    application.state.schedule_runner = None
     database = Database(settings.metadata_path)
+    # Kept local: a nested lifespan of the same app (tests restart the API
+    # inside a running client) replaces app.state, and this lifespan must
+    # still stop the runner it started.
+    runner: ScheduleRunner | None = None
     try:
         if settings.workspace_root is not None:
             settings.workspace_root.mkdir(parents=True, exist_ok=True)
@@ -123,29 +127,31 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         # Runs a previous process left queued/running can never finish (#27).
         recover_interrupted(database)
         application.state.database = database
-        application.state.scheduler = TimerScheduler(database, executor)
+        # Stored schedules resume here, so they survive a restart (#129).
+        runner = ScheduleRunner(database, executor)
+        runner.start()
+        application.state.schedule_runner = runner
         logger.info("API %s started; metadata migrated", settings.api_version)
         yield
     finally:
-        # Stop every timer thread before closing the database it uses.
-        scheduler = application.state.scheduler
-        if scheduler is not None:
+        # Stop every scheduled run before closing the database it uses.
+        if runner is not None:
             try:
-                scheduler.stop_all()
-            except TimerShutdownTimedOut as exc:
+                runner.stop()
+            except ScheduleShutdownTimedOut as exc:
                 # Keep ownership and the database available to active workers.
-                # A caller may retry draining; process exit reclaims resources
+                # A caller may retry stopping; process exit reclaims resources
                 # if a block never cooperates. Startup recovers interrupted runs.
                 logger.error(
-                    "Shutdown incomplete: %d timer worker(s) remain; "
+                    "Shutdown incomplete: %d scheduled run(s) remain; "
                     "database disposal deferred",
                     len(exc.pipeline_ids),
                 )
                 raise
-        application.state.scheduler = None
+        application.state.schedule_runner = None
         database.close()
         application.state.database = None
-        logger.info("API stopped; timers cancelled and metadata closed")
+        logger.info("API stopped; scheduled runs stopped and metadata closed")
 
 
 app = FastAPI(

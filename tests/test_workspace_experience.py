@@ -302,20 +302,18 @@ def test_folder_rename_cannot_race_a_run_before_telemetry_is_created(
         assert pending.result().json()["state"] == "succeeded"
 
 
-def test_timer_keeps_its_original_workspace_after_switch(
+def test_scheduled_run_keeps_its_original_workspace_after_switch(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from app.blocks.catalog import executor
     from app.execution import Cancellation
-    from app.runs.scheduler import _Timer
+    from uuid import uuid4
+
+    from app.schedules.execution import run_latest
 
     project, pipeline = create(client)
     folder = pipeline_data_folder(app.state.database, pipeline)
     (folder / "inputs/readings.json").write_text('[{"value": 1}]', encoding="utf-8")
-    with app.state.database.transaction() as session:
-        revision = session.scalar(
-            select(PipelineRevision.id).where(PipelineRevision.pipeline_id == pipeline)
-        )
     root = settings.workspace_root
     other = tmp_path / "Other root"
     other.mkdir()
@@ -323,8 +321,13 @@ def test_timer_keeps_its_original_workspace_after_switch(
     client.put(
         "/api/v1/settings/workspace", json={"root_path": str(other)}
     ).raise_for_status()
-    timer = _Timer(app.state.database, executor, pipeline, revision, 60, None)
-    timer._run_once(Cancellation())
+    run_latest(
+        app.state.database,
+        executor,
+        pipeline,
+        run_id=str(uuid4()),
+        cancellation=Cancellation(),
+    )
     assert (folder / "outputs/results.parquet").is_file()
     assert client.get("/api/v1/runs").json()["items"] == []
     client.put(

@@ -1,8 +1,9 @@
 # AI contribution: 50% or more AI-generated
 """Create, list, read, update and disable a pipeline's schedules (#152).
 
-This stores intent only; nothing here starts a run. The next run time is
-calculated for each response instead of being stored, so it is never stale.
+Nothing here starts a run: the background runner (#129) does, and is woken
+after each change. The next run time is calculated for each response instead
+of being stored, so it is never stale.
 """
 
 from datetime import UTC, datetime
@@ -21,6 +22,7 @@ from app.pipelines.api import PipelineError, latest_revision
 from app.projects import database
 from app.schedules.cron import CronError, parse_cron
 from app.schedules.next_run import UnknownTimeZone, next_run, time_zone
+from app.schedules.runner import ScheduleRunner, schedule_runner
 from app.schemas.schedules import (
     MissedRunPolicy,
     ScheduleCreate,
@@ -44,6 +46,7 @@ def clock() -> datetime:
 
 Db = Annotated[Database, Depends(database)]
 Now = Annotated[datetime, Depends(clock)]
+Runner = Annotated[ScheduleRunner | None, Depends(schedule_runner)]
 
 
 def checked_timing(expression: str, zone_name: str, now: datetime) -> str:
@@ -144,7 +147,12 @@ def refuse_same_timing(session: Session, schedule: Schedule) -> None:
 
 @router.post("", response_model=ScheduleResponse, status_code=201)
 def create_schedule(
-    project_id: UUID, pipeline_id: UUID, payload: ScheduleCreate, db: Db, now: Now
+    project_id: UUID,
+    pipeline_id: UUID,
+    payload: ScheduleCreate,
+    db: Db,
+    now: Now,
+    runner: Runner,
 ) -> ScheduleResponse:
     try:
         with db.transaction(write=True) as session:
@@ -165,6 +173,8 @@ def create_schedule(
     except IntegrityError:
         raise conflict() from None
     logger.info("Schedule %s created for pipeline %s", result.id, pipeline_id)
+    if runner is not None:
+        runner.wake()
     return result
 
 
@@ -209,6 +219,7 @@ def update_schedule(
     payload: ScheduleUpdate,
     db: Db,
     now: Now,
+    runner: Runner,
 ) -> ScheduleResponse:
     """Change the supplied fields; ``enabled: false`` disables the schedule."""
     changes = payload.model_dump(exclude_unset=True)
@@ -224,6 +235,8 @@ def update_schedule(
     except IntegrityError:
         raise conflict() from None
     logger.info("Schedule %s updated: %s", schedule_id, ", ".join(sorted(changes)))
+    if runner is not None:
+        runner.wake()
     return result
 
 

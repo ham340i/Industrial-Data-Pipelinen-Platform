@@ -13,8 +13,8 @@ CronText = Annotated[str, Field(min_length=1, max_length=MAX_LENGTH)]
 StoredPolicy = Annotated[
     MissedRunPolicy,
     Field(
-        description="What to do about a run missed while the API was stopped. "
-        "Stored only: nothing acts on it until background scheduling (#129)."
+        description="What to do about runs missed while the API was stopped: "
+        "skip them, or run once however many were missed (#129)."
     ),
 ]
 ZoneName = Annotated[str, Field(min_length=1, max_length=64)]

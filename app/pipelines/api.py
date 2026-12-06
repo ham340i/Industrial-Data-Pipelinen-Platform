@@ -8,13 +8,12 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.blocks.catalog import executor, registry
-from app.blocks.triggers import TimerTriggerConfig
 from app.workspace import WorkspaceError, effective_workspace_root, workspace_lock
 from app.workspace_storage import (
     allocate_directory,
@@ -25,19 +24,11 @@ from app.workspace_storage import (
 )
 from app.metadata.database import Database
 from app.metadata.models import Pipeline, PipelineRevision, Project, Run
-from app.pipelines.models import GraphDraft, Node, PipelineDefinition
+from app.pipelines.models import GraphDraft, PipelineDefinition
 from app.pipelines.validation import ValidationReport, validate
 from app.projects import ProjectNotFound, database
 from app.runs import RevisionNotFound, execute_revision
-from app.runs.scheduler import (
-    TimerAlreadyRunning,
-    TimerNotRunning,
-    TimerScheduler,
-    TimerSchedulerDraining,
-    TimerStopTimedOut,
-    scheduler,
-)
-from app.schemas.execute import ExecuteRequest, ExecuteResponse, TimerStatusResponse
+from app.schemas.execute import ExecuteRequest, ExecuteResponse
 from app.schemas.projects import ProjectCreate
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/pipelines", tags=["pipelines"])
@@ -118,7 +109,7 @@ def require_project(session: Session, project_id: UUID, db: Database) -> None:
 def latest_revision(
     session: Session, project_id: UUID, pipeline_id: UUID, db: Database
 ) -> PipelineRevision:
-    """The latest saved revision row, for execute/timer (#29): needs the
+    """The latest saved revision row, for execute (#29): needs the
     revision's own id, which ``load``'s ``PipelineResponse`` does not carry.
     """
     require_project(session, project_id, db)
@@ -239,7 +230,6 @@ def update(
     project_id: UUID,
     pipeline_id: UUID,
     payload: PipelineUpdate | PipelineRename,
-    timer_running: bool = False,
 ) -> PipelineResponse:
     moved: tuple[Path, Path] | None = None
     try:
@@ -268,10 +258,10 @@ def update(
                     )
                     .limit(1)
                 )
-                if timer_running or active:
+                if active:
                     raise PipelineError(
                         "pipeline_busy",
-                        "Stop this pipeline's timer and wait for active runs "
+                        "Wait for this pipeline's active runs to finish "
                         "before renaming it.",
                     )
                 root = effective_workspace_root(db)
@@ -332,15 +322,8 @@ def update_pipeline(
     pipeline_id: UUID,
     payload: PipelineUpdate,
     db: Annotated[Database, Depends(database)],
-    sched: Annotated[TimerScheduler, Depends(scheduler)],
 ) -> PipelineResponse:
-    return update(
-        db,
-        project_id,
-        pipeline_id,
-        payload,
-        timer_running=sched.status(str(pipeline_id)) is not None,
-    )
+    return update(db, project_id, pipeline_id, payload)
 
 
 @router.patch("/{pipeline_id}", response_model=PipelineResponse)
@@ -349,15 +332,8 @@ def rename_pipeline(
     pipeline_id: UUID,
     payload: PipelineRename,
     db: Annotated[Database, Depends(database)],
-    sched: Annotated[TimerScheduler, Depends(scheduler)],
 ) -> PipelineResponse:
-    return update(
-        db,
-        project_id,
-        pipeline_id,
-        payload,
-        timer_running=sched.status(str(pipeline_id)) is not None,
-    )
+    return update(db, project_id, pipeline_id, payload)
 
 
 def load_latest_definition(
@@ -366,7 +342,7 @@ def load_latest_definition(
     pipeline_id: UUID,
     expected_revision: int | None = None,
 ) -> tuple[str, PipelineDefinition]:
-    """The latest revision's id and parsed definition, for execute/timer (#29)."""
+    """The latest revision's id and parsed definition, for execute (#29)."""
     with db.transaction() as session:
         revision = latest_revision(session, project_id, pipeline_id, db)
         if expected_revision is not None and revision.revision != expected_revision:
@@ -378,16 +354,6 @@ def load_latest_definition(
         # Capture the immutable ID with the guard; never resolve latest again.
         revision_id, stored = revision.id, revision.definition
     return revision_id, PipelineDefinition.from_json(json.dumps(stored))
-
-
-def find_trigger(definition: PipelineDefinition, block_id: str) -> Node | None:
-    """The first node using the given trigger block, if any (#29).
-
-    A pipeline is expected to have at most one trigger node; a second one is
-    simply ignored here rather than specially rejected, since the structural
-    graph rules (#21) already do not require a trigger at all.
-    """
-    return next((node for node in definition.nodes if node.block_id == block_id), None)
 
 
 def execution_folder(db: Database, pipeline_id: str) -> Path | None:
@@ -445,96 +411,3 @@ def execute_pipeline(
             run_id=outcome.run_id,
             state=outcome.state,  # type: ignore[arg-type]  # recorder only sets terminal states
         )
-
-
-@router.post(
-    "/{pipeline_id}/timer/start", response_model=TimerStatusResponse, status_code=201
-)
-def start_timer(
-    project_id: UUID,
-    pipeline_id: UUID,
-    db: Annotated[Database, Depends(database)],
-    sched: Annotated[TimerScheduler, Depends(scheduler)],
-) -> TimerStatusResponse:
-    """Start the bounded interval timer for this pipeline's Timer trigger (#29).
-
-    The interval comes from the saved ``trigger.timer`` node's own config, not
-    the request, so the same saved definition can be started without edits.
-    """
-    revision_id, definition = load_latest_definition(db, project_id, pipeline_id)
-    node = find_trigger(definition, "trigger.timer")
-    if node is None:
-        raise PipelineError(
-            "timer_trigger_missing",
-            "This pipeline has no Timer trigger node. Add one before starting a timer.",
-            422,
-        )
-    try:
-        config = TimerTriggerConfig.model_validate(node.config)
-    except ValidationError:
-        raise PipelineError(
-            "invalid_trigger_config",
-            "The Timer trigger's configuration is invalid.",
-            422,
-        ) from None
-    try:
-        sched.start(str(pipeline_id), revision_id, config.interval_seconds)
-    except TimerSchedulerDraining:
-        raise PipelineError(
-            "timer_scheduler_draining",
-            "Timers are still stopping. Try again after cleanup finishes.",
-            409,
-        ) from None
-    except TimerAlreadyRunning:
-        raise PipelineError(
-            "timer_already_running",
-            "A timer is already running for this pipeline. Stop it first.",
-            409,
-        ) from None
-    return TimerStatusResponse(
-        running=True, revision_id=revision_id, interval_seconds=config.interval_seconds
-    )
-
-
-@router.post("/{pipeline_id}/timer/stop", response_model=TimerStatusResponse)
-def stop_timer(
-    project_id: UUID,
-    pipeline_id: UUID,
-    db: Annotated[Database, Depends(database)],
-    sched: Annotated[TimerScheduler, Depends(scheduler)],
-) -> TimerStatusResponse:
-    with db.transaction() as session:
-        latest_revision(session, project_id, pipeline_id, db)
-    try:
-        sched.stop(str(pipeline_id))
-    except TimerNotRunning:
-        raise PipelineError(
-            "timer_not_running", "No timer is running for this pipeline.", 404
-        ) from None
-    except TimerStopTimedOut:
-        raise PipelineError(
-            "timer_stop_timed_out",
-            "The timer's current run has not finished yet. It will stop "
-            "once that run completes; try again shortly.",
-            409,
-        ) from None
-    return TimerStatusResponse(running=False)
-
-
-@router.get("/{pipeline_id}/timer", response_model=TimerStatusResponse)
-def get_timer_status(
-    project_id: UUID,
-    pipeline_id: UUID,
-    db: Annotated[Database, Depends(database)],
-    sched: Annotated[TimerScheduler, Depends(scheduler)],
-) -> TimerStatusResponse:
-    with db.transaction() as session:
-        latest_revision(session, project_id, pipeline_id, db)
-    status = sched.status(str(pipeline_id))
-    if status is None:
-        return TimerStatusResponse(running=False)
-    return TimerStatusResponse(
-        running=True,
-        revision_id=status.revision_id,
-        interval_seconds=status.interval_seconds,
-    )

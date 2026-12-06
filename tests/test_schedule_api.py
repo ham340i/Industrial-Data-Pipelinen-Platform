@@ -74,7 +74,11 @@ def test_schedules_survive_an_api_restart(client: TestClient, url: str):
         assert restarted.get(f"{url}/{created['id']}").json() == created
 
 
-def test_storing_a_schedule_does_not_start_a_run(client: TestClient, url: str):
+def test_creating_a_schedule_does_not_run_it_before_its_time(
+    client: TestClient, url: str
+):
+    # The runner (#129) is woken by the create, but the first run is at the
+    # next whole minute, never at creation.
     create(client, url, cron_expression="* * * * *")
 
     with cast(Database, app.state.database).transaction() as session:
@@ -295,13 +299,11 @@ def test_unusable_stored_expressions_are_reported_without_blocking_others(
     assert disabled.json()["problem"] is None
 
 
-def test_api_documentation_says_the_missed_run_policy_is_stored_only(
-    client: TestClient,
-):
+def test_api_documentation_describes_the_missed_run_policy(client: TestClient):
     schemas = client.get("/openapi.json").json()["components"]["schemas"]
     for name in ("ScheduleCreate", "ScheduleUpdate", "ScheduleResponse"):
         field = schemas[name]["properties"]["missed_run_policy"]
-        assert "Stored only" in field["description"]
+        assert "run once however many were missed" in field["description"]
 
 
 def test_schedules_are_not_reachable_through_another_project_or_pipeline(
@@ -405,8 +407,10 @@ def insert_schedule(database: Database, **changes: Any) -> None:
     with database.engine.begin() as connection:
         connection.execute(
             text(
-                "INSERT INTO schedules VALUES (:id, :pipeline_id, :cron_expression, "
-                ":time_zone, :enabled, :missed_run_policy, :now, :now)"
+                "INSERT INTO schedules (id, pipeline_id, cron_expression, "
+                "time_zone, enabled, missed_run_policy, created_at, updated_at) "
+                "VALUES (:id, :pipeline_id, :cron_expression, :time_zone, "
+                ":enabled, :missed_run_policy, :now, :now)"
             ),
             values,
         )
@@ -430,6 +434,24 @@ def test_migration_upgrades_and_downgrades_without_touching_pipelines(
     check(populated)
     with populated.engine.begin() as connection:
         assert connection.scalar(text("SELECT count(*) FROM schedules")) == 0
+
+
+def test_last_handled_migration_keeps_existing_schedules(populated: Database):
+    """0008 (#129) adds an empty column and removes it without losing rows."""
+    migrate(populated, "upgrade", "0007")
+    insert_schedule(populated)
+
+    upgrade(populated)
+    check(populated)
+    with populated.engine.begin() as connection:
+        handled = connection.scalar(text("SELECT last_handled_at FROM schedules"))
+    assert handled is None
+
+    migrate(populated, "downgrade", "0007")
+    columns = {c["name"] for c in inspect(populated.engine).get_columns("schedules")}
+    assert "last_handled_at" not in columns
+    with populated.engine.begin() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM schedules")) == 1
 
 
 @pytest.mark.parametrize(

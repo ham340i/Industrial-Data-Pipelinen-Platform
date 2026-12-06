@@ -1,5 +1,5 @@
 # AI contribution: below 50% AI-generated
-"""Execute and timer response contracts (#29)."""
+"""Execute request and response contracts (#29)."""
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,10 +17,3 @@ class ExecuteResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     run_id: str
     state: RunState
-
-
-class TimerStatusResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    running: bool
-    revision_id: str | None = None
-    interval_seconds: int | None = None
