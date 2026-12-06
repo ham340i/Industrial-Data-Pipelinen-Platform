@@ -8,6 +8,7 @@ Proposed implementation decisions:
 - [ADR-0002: SQLite metadata and portable revision boundaries](ADR-0002-sqlite-metadata.md), issue #7, pending student review.
 - [ADR-0007: persistent cron schedules](ADR-0007-persistent-schedules.md), issue #152, pending student review.
 - [ADR-0008: structured output queries](ADR-0008-structured-output-queries.md), issue #149, pending student review.
+- [ADR-0010: compare two runs block by block](ADR-0010-run-comparison.md), issue #127, pending student review.
 
 Use the next unused ADR number for new records.
 

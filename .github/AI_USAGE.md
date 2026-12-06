@@ -473,3 +473,9 @@ Verification: 109 new tests ([record](../docs/testing/issue-152-schedules.md)), 
 Tool: Claude Code, used by menaboulus. AI contribution: 50% or more AI-generated for `app/artifacts/structured.py`, the validation endpoint in `app/artifacts/api.py`, the response models in `app/schemas/artifacts.py`, the optional `field` in `app/schemas/errors.py`, the `invalid_query` handler in `app/main.py`, `tests/test_structured_query.py` and `tests/test_structured_query_api.py`. Claude Code also drafted ADR-0008, the API section in `docs/artifacts.md` and the verification record.
 
 Verification: 71 new tests ([record](../docs/testing/issue-149-structured-queries.md)) and 13 deliberately injected faults, all caught. Problems found and corrected: adding `field` to every error broke the recorded error-envelope contract, so it is now included only when set; two injected faults first survived and showed missing edge tests, which were added.
+
+## Run comparison (#127)
+
+Tool: Claude Code, used by menaboulus. AI contribution: 50% or more AI-generated for `app/runs/compare.py`, the comparison route and `visible_run` helper in `app/runs/api.py`, the comparison models in `app/schemas/runs.py`, the `runs_not_comparable` handler and request guidance in `app/main.py`, `tests/test_run_compare.py` and `tests/test_run_compare_api.py`. Claude Code also drafted ADR-0010, the API section in `docs/architecture/run-telemetry.md` and the verification record.
+
+Verification: 30 new tests ([record](../docs/testing/issue-127-run-comparison.md)) and 6 deliberately injected faults, all caught. Problems found and corrected: the new error handler first used a Starlette status constant that is deprecated; a line over the length limit was reformatted.

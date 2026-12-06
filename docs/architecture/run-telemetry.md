@@ -11,7 +11,8 @@ stops.
 | `app/runs/service.py` | `execute_revision(db, executor, revision_id)` loads an immutable revision, runs it and returns `RunOutcome(run_id, state, context)`. Trigger/execute APIs (#29) call this; it exposes no HTTP route. |
 | `app/runs/recorder.py` | `RunRecorder` persists executor `on_state` callbacks. `recover_interrupted` closes runs a previous process left unfinished. |
 | `app/runs/redaction.py` | Masks credentials, bearer tokens, URL user info and absolute paths, then bounds text to 512 characters. |
-| `app/runs/api.py` | Read-only `GET /api/v1/runs` and `GET /api/v1/runs/{run_id}`. |
+| `app/runs/api.py` | Read-only `GET /api/v1/runs`, `GET /api/v1/runs/{run_id}` and `GET /api/v1/runs/compare` (#127). |
+| `app/runs/compare.py` | Pure block-by-block comparison of two runs of one pipeline (#127, [ADR-0010](decisions/ADR-0010-run-comparison.md)). |
 | `migrations/versions/0002_run_telemetry.py` | Adds run duration/error columns plus the `run_blocks` and `run_events` tables. |
 
 ```text
@@ -80,6 +81,45 @@ Summary fields: `id`, `project_id`, `pipeline_id`, `pipeline_revision_id`,
 
 Errors use the standard envelope: `404 run_not_found`, and `422
 validation_error` for a malformed UUID, state or page bounds.
+
+### Comparing two runs (#127)
+
+`GET /api/v1/runs/compare?a=<run id>&b=<run id>` compares run B against run A.
+Both must be runs of the same pipeline, possibly of different revisions. See
+[ADR-0010](decisions/ADR-0010-run-comparison.md) for how blocks are matched.
+
+```json
+{
+  "schema_version": 1,
+  "pipeline_id": "…",
+  "a": { "id": "…", "revision": 1, "state": "succeeded", "duration_ms": 1000, "row_count": 500, "…": "…" },
+  "b": { "id": "…", "revision": 2, "state": "succeeded", "duration_ms": 1600, "row_count": 450, "…": "…" },
+  "duration_change_ms": 600,
+  "row_count_change": -50,
+  "blocks": [
+    {
+      "node_id": "filter",
+      "presence": "both",
+      "a": { "position": 1, "block_id": "filter", "block_version": "1", "state": "completed", "duration_ms": 40, "rows_in": 500, "rows_out": 500 },
+      "b": { "position": 1, "block_id": "filter", "block_version": "1", "state": "completed", "duration_ms": 90, "rows_in": 500, "rows_out": 450 },
+      "duration_change_ms": 50,
+      "rows_in_change": 0,
+      "rows_out_change": -50,
+      "state_changed": false
+    }
+  ]
+}
+```
+
+- `a` and `b` are run summaries with the fields above.
+- `presence` is `both`, `added` (only in B; `a` is `null`) or `removed` (only
+  in A; `b` is `null`). Blocks in B come first in B's order, then removed ones.
+- Every change is B minus A, and `null` when either value is unknown or the
+  block is in one run only. `state_changed` is `false` unless both runs have
+  the block in different states.
+- Errors: `404 run_not_found` for an unknown run or one in another workspace,
+  `422 runs_not_comparable` for runs of different pipelines, and `422
+  validation_error` when `a` or `b` is missing or not a UUID.
 
 ## Limits
 
