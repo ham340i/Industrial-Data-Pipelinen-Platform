@@ -50,4 +50,4 @@ Local machine: macOS, Python 3.12, December 6, 2026.
 | `python -m ruff check`, `python -m ruff format --check`, `python -m mypy` | Clean |
 | `check_repository.py`, `check_docs.py`, `check_ai_declarations.py` | Passed |
 
-CI run: pending; link it here when the PR runs.
+CI: the checks on [PR #171](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/171).

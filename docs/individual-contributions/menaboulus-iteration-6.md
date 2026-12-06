@@ -28,7 +28,7 @@ The scheduler records an occurrence as handled before starting the pipeline. Thi
 
 ## Pull Requests
 
-- Pull request: to be linked (author), review requested from aboudka2003.
+- [PR #171](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/171) (author), review requested from aboudka2003.
 
 ## Commits
 
@@ -36,16 +36,18 @@ On `feature/129-background-schedule-runner`, each referencing #129.
 
 ## Tests
 
-41 new backend tests, including a restart of the real app. Commands, results and limits: [verification record](../testing/issue-129-schedule-runner.md).
+41 new backend tests, including a restart of the real app. Commands, results and limits: [verification record](../testing/issue-129-schedule-runner.md), [PR #171](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/171).
 
 ## Reviews
 
-- [PR #165](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/165) (#135, aboudka2003's PostgreSQL connections): six inline comments on December 1, approved on December 2. I ran the tests and tried the connection flow against a fake PostgreSQL server. [Add one specific behaviour you checked or one issue you raised.]
-- [PR #161](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/161) (#146, karimikhaeil's benchmarks): approved on December 2 without a written comment. [If you remember what you checked, describe it here; record any follow-up comment on GitHub as a later comment.]
+- [PR #165](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/165) (#135, aboudka2003's PostgreSQL connections): six inline comments on December 1, approved on December 2. I ran the tests and tried the connection flow against a fake PostgreSQL server, and found that with `sslmode="disable"` the server could request cleartext authentication and receive the full password. I suggested `require_auth="scram-sha-256"`, which was added; when I reran my experiments on the updated commit (`c92e870`) the fix held, so I approved it.
+- [PR #161](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/pull/161) (#146, karimikhaeil's benchmarks): approved on December 2 without a written comment. I read the benchmark results and checked that the PR only added benchmark scripts, tests and documentation. I also checked that both engine paths ran the same pipeline and that the benchmark verified their Parquet outputs matched. That mattered to me because the speed comparison is only meaningful if both paths produce the same result.
 
 ## What I Learned
 
-I learned that when the scheduler saves its progress decides what happens after a crash. Saving `last_handled_at` before starting the pipeline prevents a restart from running the same occurrence twice, but if the app crashes after saving and before launching, that run is lost. I hadn't considered this trade-off before. I understood it when [describe the code, test or example that made it click].
+I learned that when the scheduler saves its progress decides what happens after a crash. Saving `last_handled_at` before starting the pipeline prevents a restart from running the same occurrence twice, but if the app crashes after saving and before launching, that run is lost. I hadn't considered this trade-off before.
+
+I also learned why a run must use a saved version of the pipeline. It clicked when I pictured editing a pipeline and immediately hitting Start: saving first adds a step, but it ensures the run uses the changes I just made. In #129 the same rule applies to schedules: each scheduled run starts the latest saved revision, so an unsaved edit is never picked up by a schedule.
 
 ## AI Assistance
 
