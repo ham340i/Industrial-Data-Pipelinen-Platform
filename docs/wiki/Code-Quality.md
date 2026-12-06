@@ -33,7 +33,7 @@ The backend is grouped by feature, and each feature keeps the same internal spli
 | Join with cardinality checks, aggregate with overflow detection, lossless casts | [relational.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/relational.py), [tabular.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/tabular.py) |
 | Data-quality gates that pass, warn or stop a run | [quality.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/quality.py) |
 | Durable run telemetry with recovery of interrupted runs and log redaction | [runs/recorder.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/runs/recorder.py), [runs/redaction.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/runs/redaction.py) |
-| In-process interval timer with safe stop and shutdown | [runs/scheduler.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/runs/scheduler.py) |
+| Background cron runner with missed-run policy, no overlap, restart recovery and safe shutdown | [schedules/runner.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/schedules/runner.py), [schedules/due.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/schedules/due.py) |
 | Atomic, no-clobber publication of outputs and governed artifact queries | [file_sinks.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/blocks/file_sinks.py), [artifacts/query.py](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/app/artifacts/query.py) |
 
 ## Logging
