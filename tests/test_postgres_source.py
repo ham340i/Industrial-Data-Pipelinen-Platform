@@ -78,8 +78,11 @@ def test_rejected_sql_never_opens_connection(
         pytest.fail("Rejected configuration attempted network I/O")
 
     monkeypatch.setattr(postgres, "_connect", unexpected)
+    prepared_block = PostgresSource()
+    prepared_settings = config(query=query)
+    prepared_context = BlockContext("r", "pg")
     with pytest.raises(BlockError) as caught:
-        PostgresSource().run(config(query=query), {}, BlockContext("r", "pg"))
+        prepared_block.run(prepared_settings, {}, prepared_context)
     assert caught.value.failure.code == "invalid_config"
     assert caught.value.failure.node_id == "pg"
     assert "DROP TABLE t" not in caplog.text
@@ -177,7 +180,9 @@ class Connection:
         self.query_deadline: float | None = None
 
     def cursor(self, *, name: str, scrollable: bool, withhold: bool) -> Cursor:
-        assert name and not scrollable and not withhold
+        assert name
+        assert not scrollable
+        assert not withhold
         return self.result
 
     def close(self) -> None:
@@ -192,8 +197,11 @@ def driver(monkeypatch: pytest.MonkeyPatch) -> Connection:
 
 
 def test_execution_refuses_overflow_and_closes(driver: Connection):
+    prepared_block = PostgresSource()
+    prepared_settings = config(max_rows=2)
+    prepared_context = BlockContext("r", "pg")
     with pytest.raises(BlockError, match="row limit") as caught:
-        PostgresSource().run(config(max_rows=2), {}, BlockContext("r", "pg"))
+        prepared_block.run(prepared_settings, {}, prepared_context)
     assert caught.value.failure.code == "postgres_row_limit"
     assert driver.result.query.endswith("LIMIT 3")
     assert driver.closed
@@ -207,27 +215,38 @@ def test_preview_reads_one_sentinel_and_emits_honest_evidence(driver: Connection
         BlockContext("r", "pg", observe_preview=observations.append),
         PreviewLimits(max_rows=2, max_cells=2),
     )["table"][0]
-    assert isinstance(output, Table) and output.rows == ({"n": 1}, {"n": 2})
-    assert driver.result.position == 3 and max(driver.result.fetches) <= 3
-    assert observations[0].truncated and observations[0].full_row_count is None
-    assert observations[0].inspected_rows == 3 and driver.closed
-    assert driver.query_deadline is not None and driver.query_deadline > monotonic()
+    assert isinstance(output, Table)
+    assert output.rows == ({"n": 1}, {"n": 2})
+    assert driver.result.position == 3
+    assert max(driver.result.fetches) <= 3
+    assert observations[0].truncated
+    assert observations[0].full_row_count is None
+    assert observations[0].inspected_rows == 3
+    assert driver.closed
+    assert driver.query_deadline is not None
+    assert driver.query_deadline > monotonic()
 
 
 @pytest.mark.parametrize("overrides", [{"max_bytes": 1}, {"max_cells": 1}])
 def test_execution_enforces_remaining_budgets(
     driver: Connection, overrides: dict[str, int]
 ):
+    prepared_block = PostgresSource()
+    prepared_settings = config(**overrides)
+    prepared_context = BlockContext("r", "pg")
     with pytest.raises(BlockError) as caught:
-        PostgresSource().run(config(**overrides), {}, BlockContext("r", "pg"))
-    assert caught.value.failure.code == "postgres_read_limit" and driver.closed
+        prepared_block.run(prepared_settings, {}, prepared_context)
+    assert caught.value.failure.code == "postgres_read_limit"
+    assert driver.closed
 
 
 def test_empty_result_keeps_metadata(driver: Connection):
     driver.result.rows = []
     output = PostgresSource().run(config(), {}, BlockContext("r", "pg"))["table"][0]
-    assert isinstance(output, Table) and output.rows == ()
-    assert output.data_schema.columns[0].dtype == "integer" and driver.closed
+    assert isinstance(output, Table)
+    assert output.rows == ()
+    assert output.data_schema.columns[0].dtype == "integer"
+    assert driver.closed
 
 
 @pytest.mark.parametrize(
@@ -255,11 +274,13 @@ def test_cancellation_releases_driver_and_slot(driver: Connection):
         checks += 1
         return checks >= 4
 
+    prepared_block = PostgresSource()
+    prepared_settings = config()
+    prepared_context = BlockContext("r", "pg", is_cancelled=cancelled)
     with pytest.raises(BlockError) as caught:
-        PostgresSource().run(
-            config(), {}, BlockContext("r", "pg", is_cancelled=cancelled)
-        )
-    assert caught.value.failure.code == "cancelled" and driver.closed
+        prepared_block.run(prepared_settings, {}, prepared_context)
+    assert caught.value.failure.code == "cancelled"
+    assert driver.closed
     assert driver.result.position < 300
 
 
@@ -267,8 +288,11 @@ def test_busy_source_does_not_connect(monkeypatch: pytest.MonkeyPatch):
     slots = BoundedSemaphore(1)
     slots.acquire()
     monkeypatch.setattr(postgres, "source_slots", slots)
+    prepared_block = PostgresSource()
+    prepared_settings = config()
+    prepared_context = BlockContext("r", "pg")
     with pytest.raises(BlockError) as caught:
-        PostgresSource().run(config(), {}, BlockContext("r", "pg"))
+        prepared_block.run(prepared_settings, {}, prepared_context)
     assert caught.value.failure.code == "postgres_busy"
 
 
@@ -281,8 +305,11 @@ def test_private_driver_diagnostic_never_reaches_events_or_logs(
         raise psycopg.OperationalError(secret)
 
     monkeypatch.setattr(postgres, "_connect", fail)
+    prepared_block = PostgresSource()
+    prepared_settings = config()
+    prepared_context = BlockContext("r", "pg")
     with pytest.raises(BlockError) as caught:
-        PostgresSource().run(config(), {}, BlockContext("r", "pg"))
+        prepared_block.run(prepared_settings, {}, prepared_context)
     assert caught.value.failure.code == "postgres_network_error"
     assert secret not in str(caught.value) + caplog.text
 
@@ -317,7 +344,8 @@ def test_preview_exact_end_reports_observed_count(driver: Connection):
     )
     assert not observations[0].truncated
     assert observations[0].full_row_count == 2
-    assert observations[0].full_count_scope == "observed" and driver.closed
+    assert observations[0].full_count_scope == "observed"
+    assert driver.closed
 
 
 @pytest.mark.parametrize("cause", ["column", "cells", "field"])
@@ -334,10 +362,12 @@ def test_preview_rejects_unsupported_or_oversized_data_and_closes(
     else:
         driver.result.description = [SimpleNamespace(name="text", type_code=25)]
         driver.result.rows = [("x" * 4097,)]
+    prepared_block = PostgresSource()
+    prepared_settings = config()
+    prepared_context = BlockContext("r", "pg")
+    prepared_limits = PreviewLimits(max_cells=2)
     with pytest.raises(BlockError) as caught:
-        PostgresSource().preview(
-            config(), {}, BlockContext("r", "pg"), PreviewLimits(max_cells=2)
-        )
+        prepared_block.preview(prepared_settings, {}, prepared_context, prepared_limits)
     assert caught.value.failure.code == (
         "postgres_unsupported_type" if cause == "column" else "postgres_read_limit"
     )
@@ -359,8 +389,10 @@ def test_preview_rejects_unsupported_or_oversized_data_and_closes(
     ],
 )
 def test_invalid_public_settings_are_refused(changes: dict[str, Any]):
+    prepared_block = PostgresSource()
+    prepared_settings = config(**changes)
     with pytest.raises(BlockError) as caught:
-        PostgresSource().validate(config(**changes), {})
+        prepared_block.validate(prepared_settings, {})
     assert caught.value.failure.code == "invalid_config"
 
 
@@ -410,9 +442,13 @@ def test_runtime_failures_close_connection_and_hide_diagnostics(
         raise error
 
     monkeypatch.setattr(driver.result, "fetchmany", fail)
+    prepared_block = PostgresSource()
+    prepared_settings = config()
+    prepared_context = BlockContext("r", "pg")
     with pytest.raises(BlockError) as caught:
-        PostgresSource().run(config(), {}, BlockContext("r", "pg"))
-    assert caught.value.failure.code == code and driver.closed
+        prepared_block.run(prepared_settings, {}, prepared_context)
+    assert caught.value.failure.code == code
+    assert driver.closed
     assert "synthetic-private" not in caplog.text + str(caught.value)
 
 

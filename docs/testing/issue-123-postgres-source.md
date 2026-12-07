@@ -11,8 +11,8 @@ unchanged existing hash-pinned backend lock plus SQLGlot 29.0.1 (MIT); its wheel
 and source hashes are included in the lock. Unrelated locked versions were kept.
 Coverage tooling is local verification tooling only, not an application dependency.
 
-- `python -m pytest tests/test_postgres_source.py --cov=app.sources.postgres --cov=app.sources.postgres_query --cov=app.sources.postgres_types --cov=app.blocks.postgres --cov-report=term-missing -q`: 89 passed; 99% aggregate statement coverage (212 statements, three uncovered).
-- Final full local backend suite: `python -m pytest -q` — 1,659 passed, 24 skipped, 140 warnings in 120.46 seconds. Skips: 18 real PostgreSQL cases (four existing connection cases plus 14 source cases) and six Linux-only memory benchmarks. The warnings include the existing FastAPI/Starlette TestClient deprecation.
+- `python -m pytest tests/test_postgres_source.py --cov=app.sources.postgres --cov=app.sources.postgres_query --cov=app.sources.postgres_types --cov=app.blocks.postgres --cov-report=term-missing -q`: 89 passed; 99% aggregate statement coverage (225 statements, three uncovered), repeated after the maintainability cleanup.
+- Full local backend suite: `python -m pytest -q` — 1,659 passed, 24 skipped, 140 warnings in 120.46 seconds. Skips: 18 real PostgreSQL cases (four existing connection cases plus 14 source cases) and six Linux-only memory benchmarks. The warnings include the existing FastAPI/Starlette TestClient deprecation. Latest full-suite/hosted rerun outcomes are reported in PR #172.
 - `python -m ruff check`, `python -m ruff format --check`, `python -m mypy`: passed (161 Python files checked).
 - Mutation check: temporarily changed integer conversion to add one. The mapping cases failed twice (nine passed); restored the implementation and all 89 source cases passed. The mutation was never committed.
 - Repository configuration, release-plan and Markdown checks passed; repository tooling unit tests: 45 passed.
@@ -47,6 +47,14 @@ correctly refused it. Corrected the test budget to six cells, preserving the
 same one-row/two-column selected output, and documented that budgets apply at
 every upstream node. No production budget was relaxed. Final hosted outcomes
 are reported in PR #172's checks.
+
+Hosted backend verification then passed 1,682 tests with one platform skip on
+`ebda87b`, including all 14 PostgreSQL source cases. SonarCloud's passing gate
+also reported reader complexity and test assertion/setup smells. Split result
+collection, row conversion and overflow policy into small helpers; moved test
+setup outside expected-exception scopes and separated composite assertions.
+The same 89 source cases and 99% coverage passed after this cleanup; final
+hosted checks verify its new head without relaxing the budgets.
 
 Local PostgreSQL 16.2 initialization was attempted with default and mmap memory
 settings. Both were denied by the execution sandbox at `shmget` (Operation not

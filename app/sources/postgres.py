@@ -15,7 +15,7 @@ from psycopg import sql
 from pydantic import Field, field_validator, model_validator
 
 from app.blocks.context import BlockContext
-from app.blocks.contracts import BlockConfig, PreviewLimits, Scalar, Table
+from app.blocks.contracts import BlockConfig, DataSchema, PreviewLimits, Scalar, Table
 from app.blocks.errors import BlockError
 from app.connections.deadline import ProbeConnection
 from app.connections.errors import ConnectionTestError, classify_failure
@@ -122,6 +122,64 @@ def _connect(config: PostgresSourceConfig, timeout_ms: int) -> ProbeConnection:
     )
 
 
+@dataclass(frozen=True)
+class _ReadBudget:
+    max_rows: int
+    max_bytes: int
+    preview: bool
+    overflow_code: str
+
+    def check_overflow(self) -> None:
+        if not self.preview:
+            raise BlockError(self.overflow_code, SOURCE_ERRORS[self.overflow_code])
+
+
+def _record(
+    row: tuple[object, ...], columns: list[tuple[str, int]], preview: bool
+) -> dict[str, Scalar]:
+    record = {
+        name: scalar(value, name, oid)
+        for (name, oid), value in zip(columns, row, strict=True)
+    }
+    if preview and any(
+        isinstance(value, str) and len(value) > 4096 for value in record.values()
+    ):
+        raise BlockError("postgres_read_limit", SOURCE_ERRORS["postgres_read_limit"])
+    return record
+
+
+def _collect(
+    cursor: psycopg.ServerCursor[tuple[object, ...]],
+    columns: list[tuple[str, int]],
+    schema: DataSchema,
+    budget: _ReadBudget,
+    context: BlockContext,
+) -> PostgresRead:
+    rows: list[dict[str, Scalar]] = []
+    inspected, read_bytes = 0, 0
+    truncated = False
+    while not truncated:
+        context.check_cancelled()
+        batch = cursor.fetchmany(min(128, budget.max_rows + 1 - len(rows)))
+        if not batch:
+            break
+        for row in batch:
+            inspected += 1
+            read_bytes += sum(len(str(value).encode("utf-8")) for value in row)
+            if read_bytes > budget.max_bytes:
+                raise BlockError(
+                    "postgres_read_limit", SOURCE_ERRORS["postgres_read_limit"]
+                )
+            if len(rows) == budget.max_rows:
+                budget.check_overflow()
+                truncated = True
+                break
+            rows.append(_record(row, columns, budget.preview))
+    return PostgresRead(
+        Table(data_schema=schema, rows=tuple(rows)), inspected, read_bytes, truncated
+    )
+
+
 def _read(
     connection: ProbeConnection,
     config: PostgresSourceConfig,
@@ -137,50 +195,15 @@ def _read(
     cap = min(cap, cells // len(columns))
     if cap < 1:
         raise BlockError("postgres_read_limit", SOURCE_ERRORS["postgres_read_limit"])
-    rows: list[dict[str, Scalar]] = []
-    inspected, read_bytes = 0, 0
-    byte_cap = min(config.max_bytes, 512 * 1024) if limits else config.max_bytes
-    while True:
-        context.check_cancelled()
-        batch = cursor.fetchmany(min(128, cap + 1 - len(rows)))
-        if not batch:
-            break
-        for row in batch:
-            inspected += 1
-            read_bytes += sum(len(str(value).encode("utf-8")) for value in row)
-            if read_bytes > byte_cap:
-                raise BlockError(
-                    "postgres_read_limit", SOURCE_ERRORS["postgres_read_limit"]
-                )
-            if len(rows) == cap:
-                if limits:
-                    return PostgresRead(
-                        Table(data_schema=schema, rows=tuple(rows)),
-                        inspected,
-                        read_bytes,
-                        True,
-                    )
-                code = (
-                    "postgres_row_limit"
-                    if cap == config.max_rows
-                    else "postgres_read_limit"
-                )
-                raise BlockError(code, SOURCE_ERRORS[code])
-            record = {
-                name: scalar(value, name, oid)
-                for (name, oid), value in zip(columns, row, strict=True)
-            }
-            if limits and any(
-                isinstance(value, str) and len(value) > 4096
-                for value in record.values()
-            ):
-                raise BlockError(
-                    "postgres_read_limit", SOURCE_ERRORS["postgres_read_limit"]
-                )
-            rows.append(record)
-    return PostgresRead(
-        Table(data_schema=schema, rows=tuple(rows)), inspected, read_bytes, False
+    budget = _ReadBudget(
+        max_rows=cap,
+        max_bytes=min(config.max_bytes, 512 * 1024) if limits else config.max_bytes,
+        preview=limits is not None,
+        overflow_code=(
+            "postgres_row_limit" if cap == config.max_rows else "postgres_read_limit"
+        ),
     )
+    return _collect(cursor, columns, schema, budget, context)
 
 
 def read_postgres(
@@ -216,7 +239,7 @@ def read_postgres(
         return result
     except ConnectionTestError as exc:
         raise BlockError(exc.code, exc.message, field="connection") from None
-    except (psycopg.Error, OSError, TimeoutError) as exc:
+    except (psycopg.Error, OSError) as exc:
         context.check_cancelled()
         outcome = classify_failure(exc)
         state = exc.sqlstate if isinstance(exc, psycopg.Error) else None

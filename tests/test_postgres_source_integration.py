@@ -100,7 +100,8 @@ def test_real_table_read_types_nulls_and_numeric_precision(pg_source: dict[str, 
         "measured_at": "2026-12-07T12:30:00+00:00",
     }
     assert rows[1]["amount"] == "0.100000000000"
-    assert rows[1]["reading"] == 42 and rows[1]["measured_at"] is None
+    assert rows[1]["reading"] == 42
+    assert rows[1]["measured_at"] is None
     assert [column.dtype for column in table.data_schema.columns] == [
         "integer",
         "string",
@@ -126,7 +127,8 @@ def test_real_empty_result_keeps_types(pg_source: dict[str, Any]):
     table = run(
         query_config(pg_source, f"SELECT * FROM {relation(pg_source)} WHERE false")
     )
-    assert table.rows == () and len(table.data_schema.columns) == 6
+    assert table.rows == ()
+    assert len(table.data_schema.columns) == 6
     assert table.data_schema.columns[2].dtype == "string"
 
 
@@ -144,8 +146,10 @@ def test_real_preview_enforces_cell_cap_and_reports_sentinel(pg_source: dict[str
         BlockContext("integration", "pg", observe_preview=observations.append),
         PreviewLimits(max_rows=20, max_cells=6),
     )["table"][0]
-    assert isinstance(table, Table) and len(table.rows) == 1
-    assert observations[0].truncated and observations[0].inspected_rows == 2
+    assert isinstance(table, Table)
+    assert len(table.rows) == 1
+    assert observations[0].truncated
+    assert observations[0].inspected_rows == 2
     assert observations[0].full_row_count is None
 
 
@@ -156,19 +160,21 @@ def test_real_execution_overflow_is_an_error(pg_source: dict[str, Any]):
 
 
 def test_real_unsupported_empty_column_names_the_column(pg_source: dict[str, Any]):
+    prepared_settings = query_config(
+        pg_source, "SELECT '{}'::jsonb AS payload WHERE false"
+    )
     with pytest.raises(BlockError) as caught:
-        run(query_config(pg_source, "SELECT '{}'::jsonb AS payload WHERE false"))
+        run(prepared_settings)
     assert caught.value.failure.code == "postgres_unsupported_type"
     assert caught.value.failure.field == "payload"
 
 
 def test_real_statement_timeout_is_actionable(pg_source: dict[str, Any]):
+    prepared_settings = query_config(
+        pg_source, "SELECT 1 AS n FROM pg_sleep(0.2)", statement_timeout_ms=20
+    )
     with pytest.raises(BlockError) as caught:
-        run(
-            query_config(
-                pg_source, "SELECT 1 AS n FROM pg_sleep(0.2)", statement_timeout_ms=20
-            )
-        )
+        run(prepared_settings)
     assert caught.value.failure.code == "postgres_timeout"
     assert "timeout" in caught.value.failure.reason
 
@@ -222,7 +228,8 @@ def test_http_preview_select_then_saved_execution_publishes_exact_data(
     assert preview.json()["rows"] == [
         {"id": 1, "amount": "12345678901234567890.123456789012"}
     ]
-    assert preview.json()["truncated"] and preview.json()["full_row_count"] is None
+    assert preview.json()["truncated"]
+    assert preview.json()["full_row_count"] is None
     assert preview.json()["evaluated_node_ids"] == ["pg", "select"]
     detail = bench.run_pipeline(
         linear(
@@ -254,7 +261,8 @@ def test_failed_source_does_not_publish_partial_artifacts(
     )
     assert detail["state"] == "failed"
     assert detail["error"]["code"] == "postgres_row_limit"
-    assert detail["outputs"] == [] and not (bench.root / "incomplete.csv").exists()
+    assert detail["outputs"] == []
+    assert not (bench.root / "incomplete.csv").exists()
 
 
 def test_http_preview_preserves_actionable_error(
@@ -286,8 +294,12 @@ def test_real_read_only_transaction_rejects_writing_function(pg_source: dict[str
                 "'INSERT INTO {}.readings(id) VALUES (3) RETURNING id'"
             ).format(function, sql.Identifier(pg_source["schema_name"]))
         )
+        prepared_relation_sql = function.as_string()
+        prepared_settings = query_config(
+            pg_source, f"SELECT {prepared_relation_sql}() AS n"
+        )
         with pytest.raises(BlockError) as caught:
-            run(query_config(pg_source, f"SELECT {function.as_string()}() AS n"))
+            run(prepared_settings)
         assert caught.value.failure.code == "postgres_query_error"
         assert admin.execute(
             sql.SQL("SELECT count(*) FROM {}").format(
