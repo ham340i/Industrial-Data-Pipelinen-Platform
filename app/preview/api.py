@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.blocks.catalog import registry
+from app.connections.api import trusted_connection_request
 from app.workspace import effective_workspace_root
 from app.metadata.database import Database
 from app.preview.errors import PreviewError, failure_response
@@ -140,7 +141,11 @@ def _sample_response(result: PreviewResult) -> Response:
     )
 
 
-@router.post("/preview", response_model=PreviewResult)
+@router.post(
+    "/preview",
+    response_model=PreviewResult,
+    dependencies=[Depends(trusted_connection_request)],
+)
 async def preview_pipeline(
     project_id: UUID,
     payload: PreviewRequest,

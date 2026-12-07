@@ -22,8 +22,8 @@ Local Pipeline Studio is a local-first visual ETL workbench for manufacturing da
 ## Developer getting started guide
 
 Release 2 adds an API-only [PostgreSQL connection test](docs/postgres-connections.md)
-using an environment secret reference. PostgreSQL table ingestion and its builder
-UI remain separate work under #123 and #136.
+using an environment secret reference, plus a bounded [PostgreSQL source](docs/postgres-source.md)
+for tables and SELECT queries (#123). Its dedicated builder UI remains #136.
 
 Prerequisites: Git, Docker with Compose v2, and for development Python 3.12 and Node.js 24 with npm 11. No credentials or datasets are needed.
 

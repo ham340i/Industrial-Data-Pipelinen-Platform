@@ -25,3 +25,13 @@ How we attacked it first:
 | Stakeholder unavailable for acceptance | Unknown / High | None effective yet | Team | Open: no signoff recorded for any iteration |
 
 Risks are reviewed at each iteration boundary. A risk is closed only with linked evidence.
+
+## PostgreSQL ingestion (#123)
+
+Plant-data exposure, database load and silent numeric rounding affect the plant
+operator and downstream analysts (likelihood unknown; impact high). Mitigate with
+operator-managed destinations, least-privilege roles, SCRAM/TLS, environment-only
+secrets, SELECT/read-only enforcement, bounded cursor/deadlines and exact NUMERIC
+strings. See the [source design and residual limits](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/design/issue-123-postgres-source.md).
+Partner-host validation and stakeholder sign-off remain open; no real-data trial
+or risk closure is claimed.

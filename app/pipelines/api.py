@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from app.connections.api import trusted_connection_request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -40,7 +41,11 @@ from app.runs.scheduler import (
 from app.schemas.execute import ExecuteRequest, ExecuteResponse, TimerStatusResponse
 from app.schemas.projects import ProjectCreate
 
-router = APIRouter(prefix="/api/v1/projects/{project_id}/pipelines", tags=["pipelines"])
+router = APIRouter(
+    prefix="/api/v1/projects/{project_id}/pipelines",
+    tags=["pipelines"],
+    dependencies=[Depends(trusted_connection_request)],
+)
 validation_router = APIRouter(prefix="/api/v1/pipelines", tags=["pipelines"])
 
 
