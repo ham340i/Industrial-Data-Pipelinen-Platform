@@ -40,6 +40,14 @@ artifact, actionable preview errors and a writing function refused by read-only
 transaction mode. The existing CI PostgreSQL service is used; missing service
 configuration fails when `LPS_REQUIRE_POSTGRES_TESTS=1`.
 
+The initial hosted PostgreSQL run on `2bd884d` had 1,681 passing tests, one
+failure and one platform skip. The failure was the HTTP integration fixture:
+it requested a two-cell budget for a six-column upstream source. The reader
+correctly refused it. Corrected the test budget to six cells, preserving the
+same one-row/two-column selected output, and documented that budgets apply at
+every upstream node. No production budget was relaxed. Final hosted outcomes
+are reported in PR #172's checks.
+
 Local PostgreSQL 16.2 initialization was attempted with default and mmap memory
 settings. Both were denied by the execution sandbox at `shmget` (Operation not
 permitted). No real database success is inferred from the local mocked tests.

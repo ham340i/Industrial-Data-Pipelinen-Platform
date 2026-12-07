@@ -52,7 +52,9 @@ table. `max_rows` is at most 100,000, `max_cells` at most 1,000,000 and
 effective cap plus one sentinel, with batches of at most 128 rows.
 
 Preview additionally respects requested row/cell limits, a 512 KiB decoded
-sample budget and 4,096 characters per field. It reports a leading sample,
+sample budget and 4,096 characters per field. Set the cell budget to hold the
+widest upstream row, including source columns later removed by Select Columns.
+Preview reports a leading sample,
 whether a sentinel proved truncation, and an observed full count only when the
 result was exhausted. It does not issue COUNT(*) or evaluate sinks/timers.
 Use the existing `POST /api/v1/projects/{id}/pipelines/preview` contract and

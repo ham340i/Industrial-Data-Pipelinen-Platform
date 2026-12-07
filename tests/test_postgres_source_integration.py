@@ -216,7 +216,8 @@ def test_http_preview_select_then_saved_execution_publishes_exact_data(
     )
     selected = node("select", "transform.select", {"columns": ["id", "amount"]})
     definition = linear(source, selected)
-    preview = bench.preview(definition, "select", max_rows=1, max_cells=2)
+    # The budget applies at every node, including the six-column source row.
+    preview = bench.preview(definition, "select", max_rows=1, max_cells=6)
     assert preview.status_code == 200, preview.text
     assert preview.json()["rows"] == [
         {"id": 1, "amount": "12345678901234567890.123456789012"}
