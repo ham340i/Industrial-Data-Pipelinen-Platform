@@ -1,5 +1,21 @@
 # AI assistance disclosure
 
+## Issue #123: bounded PostgreSQL source (Iteration 6)
+
+AI contribution: 50% or more AI-generated. Tool: OpenAI Codex. aboudka2003
+selected the issue and requested the team workflow. Codex authored the design,
+source block/reader/parser/type mapping, security and preview integration,
+tests and documentation, and performed the automated verification in the
+[evidence record](../docs/testing/issue-123-postgres-source.md). AI-assisted source
+files: `app/blocks/postgres.py`, `app/blocks/catalog.py`,
+`app/sources/postgres.py`, `postgres_query.py`, `postgres_types.py`,
+`app/metadata/portable.py`, `app/connections/api.py`, `app/pipelines/api.py`,
+`app/preview/api.py`, `app/preview/service.py`, `tests/test_postgres_source.py`
+and `tests/test_postgres_source_integration.py`. Dependency configuration and
+documentation are also AI-assisted. No independent student implementation,
+manual verification, learning demonstration, technical review or stakeholder
+approval is assumed. Planned reviewer: adamoug.
+
 ## Issue #135: PostgreSQL connection setup (Iteration 5)
 
 December 1 follow-up: at the user's request, OpenAI Codex addressed Mena's six

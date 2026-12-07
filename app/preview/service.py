@@ -29,6 +29,7 @@ from app.preview.models import (
     PreviewRequest,
     PreviewResult,
 )
+from app.sources.postgres import SOURCE_ERRORS
 
 logger = logging.getLogger(__name__)
 
@@ -39,13 +40,34 @@ SOURCE_POLICIES = {
     ("source.json", "1.0.0"): ".json",
     ("source.parquet", "1.0.0"): ".parquet",
 }
-SUPPORTED = frozenset(SOURCE_POLICIES) | frozenset(
+PREVIEW_SOURCES = frozenset(SOURCE_POLICIES) | {("source.postgres", "1.0.0")}
+SUPPORTED = PREVIEW_SOURCES | frozenset(
     {
         ("transform.select", "1.0.0"),
         ("synthetic.add_constant", "1.0.0"),
     }
 )
 SAFE_BLOCK_ERRORS = {
+    **SOURCE_ERRORS,
+    "postgres_auth_failed": "Authentication failed. Check the user, secret "
+    "and server access rules.",
+    "postgres_network_error": "Could not reach PostgreSQL. Check the host, "
+    "port and network access.",
+    "postgres_tls_error": "TLS negotiation failed. Check SSL mode and "
+    "the API's trusted CA setup.",
+    "postgres_configuration_error": "Database was not found. Check its name.",
+    "postgres_unavailable": "PostgreSQL is not accepting connections. "
+    "Wait for server capacity or startup to finish, then retry.",
+    "postgres_secret_unavailable": "Set the referenced LPS_SECRET_ variable "
+    "in the API process environment.",
+    "postgres_environment_conflict": "Unset PGHOSTADDR and PGSERVICE in "
+    "the API environment before reading PostgreSQL.",
+    "postgres_unsupported_type": "A named PostgreSQL column has an unsupported "
+    "type. Cast this column to text in the SELECT.",
+    "postgres_value_error": "A named PostgreSQL column has an unsupported "
+    "value. Cast this column to text in the SELECT.",
+    "postgres_columns": "Return 1–128 uniquely named columns with nonblank "
+    "aliases of at most 128 printable characters.",
     "file_unavailable": "Input file is missing or unreadable.",
     "unsafe_resource": "Resource must be a supported file "
     "inside this project's workspace.",
@@ -163,10 +185,10 @@ def _input_chain(
         chain.append((node, block))
         incoming = [edge for edge in edges if edge.target.node_id == current]
         if not incoming:
-            if (node.block_id, node.block_version) not in SOURCE_POLICIES:
+            if (node.block_id, node.block_version) not in PREVIEW_SOURCES:
                 raise PreviewError(
                     "preview_unsupported",
-                    "The input path must start at a supported file source.",
+                    "The input path must start at a supported source.",
                     node_id=current,
                 )
             return list(reversed(chain))

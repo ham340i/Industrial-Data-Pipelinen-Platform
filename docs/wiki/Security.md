@@ -1,5 +1,18 @@
 # Security
 
+## PostgreSQL source (#123)
+
+The [source contract](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/postgres-source.md)
+uses environment-only passwords, a narrowly validated portable reference,
+SCRAM, SELECT AST admission before connecting, read-only transactions, row/cell/
+byte budgets and server/client deadlines. Pipeline writes, execution, timer
+starts and previews reject untrusted browser origins. Logs contain fixed codes
+and counts, never SQL or row data. Provision a least-privilege SELECT role and
+approved database destination: read-only SQL is not a callable-function sandbox.
+One oversized wire field can allocate before the decoded-byte check; hard
+process memory isolation is outside this change. The [tests](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/testing/issue-123-postgres-source.md)
+distinguish automated verification from pending human/stakeholder acceptance.
+
 PR #165 review follow-up requires SCRAM authentication in every SSL mode, refuses
 `PGHOSTADDR`/`PGSERVICE` destination overrides and bounds post-login I/O with a
 three-second client deadline. Quoted names cannot select diagnostic categories;

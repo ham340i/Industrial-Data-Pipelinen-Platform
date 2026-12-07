@@ -42,6 +42,14 @@ def portable_definition(value: dict[str, Any]) -> dict[str, Any]:
                 if not isinstance(key, str):
                     raise ValueError("JSON object keys must be strings")
                 normalized = re.sub(r"[^a-z0-9]", "", key.lower())
+                # A dedicated environment reference is a portable logical name,
+                # never a resolved password. Other runtime references stay local.
+                if (
+                    key == "secret_ref"
+                    and isinstance(child, str)
+                    and re.fullmatch(r"env:LPS_SECRET_[A-Z][A-Z0-9_]{0,63}", child)
+                ):
+                    continue
                 if normalized in _RUNTIME_KEYS or is_credential_key(key):
                     raise ValueError("Runtime bindings do not belong in definitions")
                 visit(child)

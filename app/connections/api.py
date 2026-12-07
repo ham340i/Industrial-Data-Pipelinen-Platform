@@ -26,7 +26,7 @@ def trusted_connection_request(request: Request) -> None:
     ):
         raise ConnectionTestError(
             "postgres_origin_denied",
-            "Test connections from the local workbench or a trusted local client.",
+            "Use the local workbench or a trusted local client for database access.",
             403,
         )
 

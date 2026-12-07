@@ -2,6 +2,13 @@
 
 This page describes the system as implemented at Release 1.
 
+Release 2 #123 adds `source.postgres` with shared #135 connection validation and
+secret resolution, an AST SELECT gate, bounded read-only server cursor and typed
+SDK output. The audited preview source policy calls the same reader with tighter
+sample limits; execution refuses overflow before downstream sinks run. Dedicated
+builder controls remain #136. See the [source design](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/design/issue-123-postgres-source.md)
+and [operator contract](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/blob/main/docs/postgres-source.md).
+
 Release 2 issue [#135](https://github.com/ham340i/Industrial-Data-Pipelinen-Platform/issues/135)
 adds an ephemeral PostgreSQL connection test boundary. The connections router
 validates public settings, resolves a dedicated API environment secret, probes
