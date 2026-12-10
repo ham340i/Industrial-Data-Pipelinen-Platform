@@ -27,7 +27,7 @@ Local machine: macOS, Python 3.12, December 6, 2026.
 
 | Command | Result |
 |---|---|
-| `LPS_METADATA_PATH=<temporary file> python -m pytest -q` | 1603 passed, 10 skipped (30 new) |
+| `LPS_METADATA_PATH=<temporary file> python -m pytest -q` | 1603 passed, 10 skipped (33 new: 20 unit, 13 API) |
 | `python -m pytest -q tests/test_run_compare.py tests/test_run_compare_api.py tests/test_run_api.py` | 47 passed |
 | Coverage of `app/runs/compare.py` | 100% |
 | `python -m ruff check`, `python -m ruff format --check`, `python -m mypy` | Clean |

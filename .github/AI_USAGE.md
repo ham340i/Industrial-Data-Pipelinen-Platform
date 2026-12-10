@@ -478,4 +478,4 @@ Verification: 71 new tests ([record](../docs/testing/issue-149-structured-querie
 
 Tool: Claude Code, used by menaboulus. AI contribution: 50% or more AI-generated for `app/runs/compare.py`, the comparison route and `visible_run` helper in `app/runs/api.py`, the comparison models in `app/schemas/runs.py`, the `runs_not_comparable` handler and request guidance in `app/main.py`, `tests/test_run_compare.py` and `tests/test_run_compare_api.py`. Claude Code also drafted ADR-0010, the API section in `docs/architecture/run-telemetry.md` and the verification record.
 
-Verification: 30 new tests ([record](../docs/testing/issue-127-run-comparison.md)) and 6 deliberately injected faults, all caught. Problems found and corrected: the new error handler first used a Starlette status constant that is deprecated; a line over the length limit was reformatted.
+Verification: 33 new tests ([record](../docs/testing/issue-127-run-comparison.md)) and 6 deliberately injected faults, all caught. Problems found and corrected: the new error handler first used a Starlette status constant that is deprecated; a line over the length limit was reformatted.
