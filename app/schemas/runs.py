@@ -81,3 +81,48 @@ class RunPage(_Response):
     total: int
     offset: int
     limit: int
+
+
+BlockPresence = Literal["both", "added", "removed"]
+
+
+class ComparedBlock(_Response):
+    """One run's measurements for a block in a comparison (#127)."""
+
+    position: int
+    block_id: str
+    block_version: str
+    state: BlockState
+    duration_ms: int | None
+    rows_in: int | None
+    rows_out: int | None
+
+
+class BlockComparison(_Response):
+    """A block matched across two runs by node ID and block type (#127).
+
+    ``presence`` is ``added`` when only run B has the block and ``removed``
+    when only run A has it; the missing side is null. Each change is B minus
+    A, and null when either value is unknown or the block is in one run only.
+    """
+
+    node_id: str
+    presence: BlockPresence
+    a: ComparedBlock | None
+    b: ComparedBlock | None
+    duration_change_ms: int | None
+    rows_in_change: int | None
+    rows_out_change: int | None
+    state_changed: bool
+
+
+class RunComparison(_Response):
+    """Two runs of one pipeline compared block by block (#127)."""
+
+    schema_version: Literal[1] = 1
+    pipeline_id: str
+    a: RunSummary
+    b: RunSummary
+    duration_change_ms: int | None
+    row_count_change: int | None
+    blocks: list[BlockComparison]
