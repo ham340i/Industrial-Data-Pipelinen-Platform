@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends
 
+from app.artifacts.execution import execute_structured_query
 from app.artifacts.query import (
     ArtifactQuery,
     RegisteredArtifact,
@@ -15,6 +16,7 @@ from app.artifacts.query import (
 )
 from app.artifacts import ArtifactNotQueryable, ArtifactUnavailable
 from app.artifacts.structured import check_query, parse_query
+from app.blocks.contracts import DataSchema
 from app.workspace import effective_workspace_root
 from app.workspace_storage import pipeline_data_folder, visible_project
 from app.metadata.models import Project
@@ -26,6 +28,7 @@ from app.schemas.artifacts import (
     ArtifactQueryResponse,
     QueryColumnResponse,
     StructuredQueryCheckResponse,
+    StructuredQueryResponse,
 )
 
 router = APIRouter(prefix="/api/v1/artifacts", tags=["artifacts"])
@@ -78,24 +81,63 @@ def artifact_query(
     payload: ArtifactQuery,
     db: Annotated[Database, Depends(database)],
 ) -> ArtifactQueryResponse:
+    artifact = get_artifact(db, str(artifact_id))
+    require_visible_artifact(db, artifact)
+    result = query_artifact(db, artifact.id, _query_folder(db, artifact), payload)
+    return ArtifactQueryResponse(
+        artifact_id=result.artifact_id,
+        run_id=result.run_id,
+        pipeline_revision_id=result.pipeline_revision_id,
+        columns=list(result.columns),
+        rows=[list(row) for row in result.rows],
+        offset=result.offset,
+        limit=result.limit,
+        has_more=result.has_more,
+    )
+
+
+def _query_folder(db: Database, artifact: RegisteredArtifact) -> Path:
     # Sinks publish under <workspace>/<project>/<resource_ref> (execute, #29),
     # so the query must resolve the artifact inside the same project folder
     # instead of the bare workspace root (#37 integration matrix). The folder
     # is checked for links/aliases first: resource_path trusts its root. The
     # root is read from saved settings here, as the execute API does, rather
     # than injected as a handler parameter.
-    artifact = get_artifact(db, str(artifact_id))
-    require_visible_artifact(db, artifact)
     try:
-        folder = pipeline_data_folder(db, artifact.pipeline_id)
+        return pipeline_data_folder(db, artifact.pipeline_id)
     except ValueError:
         raise ArtifactUnavailable("Registered artifact is unavailable.") from None
-    result = query_artifact(db, str(artifact_id), folder, payload)
-    return ArtifactQueryResponse(
+
+
+def _structured_schema(artifact: RegisteredArtifact) -> DataSchema:
+    if artifact.format != "parquet":
+        raise ArtifactNotQueryable("Only registered Parquet artifacts are queryable")
+    if artifact.schema is None:
+        raise ArtifactNotQueryable("Artifact schema is not available")
+    return artifact.schema
+
+
+@router.post("/{artifact_id}/structured-query", response_model=StructuredQueryResponse)
+def run_structured_query(
+    artifact_id: UUID,
+    payload: Annotated[Any, Body()],
+    db: Annotated[Database, Depends(database)],
+) -> StructuredQueryResponse:
+    """Execute a structured query and return one page with typed columns."""
+    artifact = get_artifact(db, str(artifact_id))
+    require_visible_artifact(db, artifact)
+    schema = _structured_schema(artifact)
+    checked = check_query(schema, parse_query(payload))
+    result = execute_structured_query(
+        artifact, schema, _query_folder(db, artifact), checked
+    )
+    return StructuredQueryResponse(
         artifact_id=result.artifact_id,
         run_id=result.run_id,
         pipeline_revision_id=result.pipeline_revision_id,
-        columns=list(result.columns),
+        columns=[
+            QueryColumnResponse(name=c.name, dtype=c.dtype) for c in checked.output
+        ],
         rows=[list(row) for row in result.rows],
         offset=result.offset,
         limit=result.limit,
@@ -119,11 +161,7 @@ def validate_structured_query(
     """
     artifact = get_artifact(db, str(artifact_id))
     require_visible_artifact(db, artifact)
-    if artifact.format != "parquet":
-        raise ArtifactNotQueryable("Only registered Parquet artifacts are queryable")
-    if artifact.schema is None:
-        raise ArtifactNotQueryable("Artifact schema is not available")
-    checked = check_query(artifact.schema, parse_query(payload))
+    checked = check_query(_structured_schema(artifact), parse_query(payload))
     return StructuredQueryCheckResponse(
         artifact_id=artifact.id,
         columns=[
