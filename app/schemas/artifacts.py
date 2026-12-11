@@ -29,21 +29,32 @@ class ArtifactMetadataResponse(_Response):
     created_at: datetime
 
 
-class ArtifactQueryResponse(_Response):
+class _ArtifactQueryPage(_Response):
     schema_version: Literal[1] = 1
     artifact_id: str
     run_id: str
     pipeline_revision_id: str
-    columns: list[str]
     rows: list[list[Scalar]]
     offset: int
     limit: int
     has_more: bool
 
 
+class ArtifactQueryResponse(_ArtifactQueryPage):
+    """A page from the original projection-only query."""
+
+    columns: list[str]
+
+
 class QueryColumnResponse(_Response):
     name: str
     dtype: Literal["string", "integer", "number", "boolean"]
+
+
+class StructuredQueryResponse(_ArtifactQueryPage):
+    """A page with the types established by structured query validation."""
+
+    columns: list[QueryColumnResponse]
 
 
 class StructuredQueryCheckResponse(_Response):
