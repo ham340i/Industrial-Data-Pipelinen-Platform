@@ -127,11 +127,13 @@ def _projection(schema: DataSchema, requested: list[str]) -> tuple[str, ...]:
     return selected
 
 
-def _quoted(name: str) -> str:
+def quote_identifier(name: str) -> str:
+    """Quote one DuckDB identifier, including any embedded double quotes."""
     return '"' + name.replace('"', '""') + '"'
 
 
-def _scalar(value: object) -> Scalar:
+def result_scalar(value: object) -> Scalar:
+    """Return a supported API scalar or reject an unrepresentable value."""
     if value is None or type(value) in (str, int, bool):
         return value  # type: ignore[return-value]
     if type(value) is float and math.isfinite(value):
@@ -165,7 +167,7 @@ def locked_connection(path: Path) -> Any:
     return connection
 
 
-def _artifact_path(run_id: str, artifact_ref: str, workspace_root: Path) -> Path:
+def artifact_path(run_id: str, artifact_ref: str, workspace_root: Path) -> Path:
     """Resolve a registered artifact inside the workspace, or report it missing."""
     try:
         path = resource_path(
@@ -197,18 +199,19 @@ def query_artifact(
     columns = _projection(artifact.schema, query.columns)
     if len(columns) * (query.limit + 1) > MAX_CELLS:
         raise ArtifactNotQueryable("Requested result exceeds the cell limit")
-    path = _artifact_path(artifact.run_id, artifact.artifact_ref, workspace_root)
+    path = artifact_path(artifact.run_id, artifact.artifact_ref, workspace_root)
     connection: Any = None
     try:
         connection = locked_connection(path)
-        projection = ", ".join(_quoted(name) for name in columns)
+        projection = ", ".join(quote_identifier(name) for name in columns)
         cursor = connection.execute(
             f"SELECT {projection} FROM read_parquet(?) LIMIT ? OFFSET ?",
             [str(path), query.limit + 1, query.offset],
         )
         fetched = cursor.fetchall()
         rows = tuple(
-            tuple(_scalar(value) for value in row) for row in fetched[: query.limit]
+            tuple(result_scalar(value) for value in row)
+            for row in fetched[: query.limit]
         )
         return ArtifactQueryResult(
             artifact_id=artifact.id,
