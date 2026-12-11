@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.artifacts import ArtifactNotFound, ArtifactNotQueryable, ArtifactUnavailable
 from app.artifacts.api import router as artifacts_router
+from app.artifacts.execution import ArtifactQueryTimeout
 from app.artifacts.structured import QueryFieldError
 from app.blocks.catalog import executor, router as blocks_router
 from app.config import settings
@@ -345,6 +346,18 @@ async def query_field_error_handler(
         message=exc.message,
         status_code=422,
         field=exc.field,
+    )
+
+
+@app.exception_handler(ArtifactQueryTimeout)
+async def artifact_query_timeout_handler(
+    request: Request, exc: ArtifactQueryTimeout
+) -> JSONResponse:
+    return error_response(
+        request=request,
+        code="query_timeout",
+        message="The query exceeded its execution deadline. Try a narrower filter.",
+        status_code=503,
     )
 
 
