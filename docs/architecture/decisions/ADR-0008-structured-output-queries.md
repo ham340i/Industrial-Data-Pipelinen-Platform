@@ -39,3 +39,20 @@ The Release 1 artifact query (#28) returns a page of selected columns. Release 2
 
 - **Drift from the Filter and Aggregate blocks.** If the blocks change their type rules, queries could start disagreeing with pipelines. Tests pin the shared cases, but nothing enforces that the two stay the same.
 - **String comparison order** for `lt` and `gt` is decided by DuckDB in #128 and is not specified here.
+
+## Execution and paging (#128)
+
+Execute the checked query directly over the registered Parquet file. Reuse
+the artifact query's file-scoped DuckDB connection and resource settings.
+Quote column names, select operations from fixed maps and bind filter values,
+the registered file path, and pagination parameters.
+
+Use the existing offset and limit contract with a one-row look-ahead. A simple
+query adds the Parquet row position as the final sort key. Grouped queries add
+the remaining group columns, in the requested grouping order. Applying these
+keys before the limit makes adjacent pages repeatable on the same artifact.
+
+Keep the synchronous endpoint and interrupt DuckDB after five seconds. Cursor
+pagination would change the client contract and would still require computing
+groups. A background queue would add job state and polling. Revisit the
+deadline if representative workloads run close to it routinely.

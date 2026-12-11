@@ -473,3 +473,11 @@ Verification: 109 new tests ([record](../docs/testing/issue-152-schedules.md)), 
 Tool: Claude Code, used by menaboulus. AI contribution: 50% or more AI-generated for `app/artifacts/structured.py`, the validation endpoint in `app/artifacts/api.py`, the response models in `app/schemas/artifacts.py`, the optional `field` in `app/schemas/errors.py`, the `invalid_query` handler in `app/main.py`, `tests/test_structured_query.py` and `tests/test_structured_query_api.py`. Claude Code also drafted ADR-0008, the API section in `docs/artifacts.md` and the verification record.
 
 Verification: 71 new tests ([record](../docs/testing/issue-149-structured-queries.md)) and 13 deliberately injected faults, all caught. Problems found and corrected: adding `field` to every error broke the recorded error-envelope contract, so it is now included only when set; two injected faults first survived and showed missing edge tests, which were added.
+
+## Structured query execution (#128)
+
+I directed how the structured Parquet queries should work and chose a
+five-second execution deadline. I used OpenAI Codex to implement that approach,
+write the tests, and draft the related documentation.
+
+Codex ran the local checks. My review and hosted CI are pending.

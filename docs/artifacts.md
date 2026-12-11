@@ -46,7 +46,6 @@ values produce stable error envelopes without disclosing local paths.
 
 `POST /api/v1/artifacts/{artifact_id}/structured-query/validate` checks a
 structured query against the registered schema without reading the file.
-Running it is #128.
 
 ```json
 {
@@ -63,6 +62,32 @@ Functions are `count`, `sum`, `mean`, `min` and `max`. A valid query returns its
 output columns and types. A refused one returns HTTP 422 with code
 `invalid_query` and a `field` such as `filters[0].value`. The rules are in
 [ADR-0008](architecture/decisions/ADR-0008-structured-output-queries.md).
+
+## Execute a structured query (#128)
+
+Send the same JSON to `POST /api/v1/artifacts/{artifact_id}/structured-query`.
+The response includes the artifact, run and pipeline revision IDs, typed
+`columns`, `rows`, `offset`, `limit` and `has_more`. Increase the offset by
+the returned limit to request the next page of the same query.
+
+Without a sort, individual rows follow the Parquet file's row order and
+grouped rows sort by their group keys. Ties use the file row position or
+the remaining group keys. Nulls sort last. Filtering, grouping and ordering
+happen before pagination. `count` counts non-null values, and `sum`, `mean`,
+`min` and `max` return null for a group with no non-null values.
+
+Execution uses a read-only DuckDB connection scoped to the registered file,
+the existing 64 MB memory limit and one DuckDB thread. The five-second deadline
+covers execution and fetching. A timeout returns HTTP 503 with code
+`query_timeout`.
+
+In a local Windows API test with generated Parquet files, a filtered page,
+a sort at 20% of the file, and a grouped mean and count all completed under
+the deadline. The highest p95 across the three queries was 0.072 seconds at
+50,000 rows and 0.207 seconds at 500,000 rows, with one initial request and
+20 measured repeats per query. At two million rows and 200,000 groups, the
+slowest request was 0.563 seconds across one initial request and three repeats
+per query. These measurements support keeping the five-second deadline for now.
 
 ## Example
 
