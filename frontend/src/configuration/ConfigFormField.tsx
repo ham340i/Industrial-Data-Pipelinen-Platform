@@ -140,6 +140,8 @@ function ScalarField({
         (value === null ? "Explicit null value" : fieldHint(field))
       }
       type={numeric ? "number" : "text"}
+      multiline={field.format === "expression"}
+      minRows={field.format === "expression" ? 3 : undefined}
       slotProps={{
         htmlInput: {
           "data-config-field": field.name,

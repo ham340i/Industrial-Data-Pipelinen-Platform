@@ -71,7 +71,7 @@ row order; inputs are detached by the SDK and are not mutated.
 | `transform.join` | `left_on`, `right_on`, `how`, `cardinality` | Joins two tables using explicit key pairs. Supported join types are `inner`, `left` and `outer`. Supported cardinalities are `many_to_many`, `one_to_one`, `one_to_many` and `many_to_one`. |
 | `transform.aggregate` | `group_by`, `operations` | Groups rows and applies bounded `count`, `sum`, `min`, `max` or `mean` operations. Output names are explicitly configured and must be unique. |
 | `transform.sort` | `columns` with `column`, `descending` and `nulls_last` | Performs stable multi-column sorting while preserving the complete input schema and row values. Null placement is explicitly configured per sort column. |
-| `transform.derived_column` | `name`, `expression` | Type-checks and evaluates a safe expression, then appends the result as a new column. Existing column names cannot be reused. |
+| `transform.derived_column` | `name`, `expression` | Validates and evaluates a safe expression, then appends a new column or replaces the named column in place. Frame-native and previewable. |
 
 Filter `value_text` is the literal value for a string column, and JSON scalar
 text for numbers/integers/booleans. Examples: `"12.5"`, `"0"`, `"true"` as config
@@ -118,17 +118,25 @@ The function whitelist is `abs`, `ceil`, `coalesce`, `concat`, `contains`,
 `upper` and `year`. Functions take positional arguments only. `contains` and
 `replace` treat search text literally.
 
-The type checker runs against the input schema before execution. Arithmetic
-requires numeric operands, except `+` also concatenates strings. Mixed integer
-and number arithmetic produces a number; division produces a number.
+The safe expression grammar and function arities are validated as the
+configuration is edited. The type checker runs against the actual input schema
+before execution or preview. Arithmetic requires numeric operands, except `+`
+also concatenates strings. Mixed integer and number arithmetic produces a
+number; division produces a number.
 Comparisons require compatible types, and boolean values support equality
 comparisons only. Use `is_null()` or `is_not_null()` to test nulls.
 `coalesce()` requires at least two compatible arguments. The output type and
-nullability are inferred and added to the output schema.
+nullability are inferred and reflected in the output schema. A new name appends
+the column; an existing name replaces that column without changing its
+position.
 
 Date functions accept ISO `YYYY-MM-DD` strings; they do not add date types to
 the table schema. `year`, `month` and `day` return integer parts.
 `date_diff(a, b)` returns the days from `b` to `a`.
+Invalid date strings, integer overflow, division by zero and non-finite numeric
+results fail with a structured evaluation error. They are not silently changed
+to null; nullable input values still propagate as null. The expression language
+does not provide an explicit cast function.
 
 Unknown columns or functions, type mismatches, attribute access, indexing,
 keyword arguments and unsupported syntax are rejected with a 1-based character

@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 import polars as pl
 from pydantic import Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.blocks.base import Block
 from app.blocks.context import BlockContext
@@ -32,6 +33,7 @@ from app.blocks.expressions import (
     CompiledExpression,
     ExpressionError,
     compile_expression,
+    validate_expression_syntax,
 )
 from app.blocks.tabular import (
     POLARS_TYPES,
@@ -345,12 +347,36 @@ class Cast(Block[CastConfig]):
 
 
 class DerivedColumnConfig(BlockConfig):
-    name: NonBlank = Field(min_length=1, max_length=128)
-    expression: NonBlank = Field(min_length=1, max_length=2048)
+    name: NonBlank = Field(
+        min_length=1,
+        max_length=128,
+        title="Output column",
+    )
+    expression: NonBlank = Field(
+        min_length=1,
+        max_length=2048,
+        title="Expression",
+        description="Safe expression; syntax is checked as you edit.",
+        json_schema_extra={"format": "expression"},
+    )
+
+    @field_validator("expression")
+    @classmethod
+    def safe_expression_syntax(cls, value: str) -> str:
+        try:
+            validate_expression_syntax(value)
+        except ExpressionError as exc:
+            raise PydanticCustomError(
+                "expression_syntax",
+                "{reason} (character {position})",
+                {"reason": exc.reason, "position": exc.position},
+            ) from None
+        return value
 
 
 class DerivedColumn(Block[DerivedColumnConfig]):
     config_model = DerivedColumnConfig
+    frame_native = True
     descriptor = BlockDescriptor(
         **descriptor_values(
             "transform.derived_column",
@@ -359,22 +385,17 @@ class DerivedColumn(Block[DerivedColumnConfig]):
         ),
         inputs=(TABLE_PORT,),
         outputs=(TABLE_PORT,),
+        supports_preview=True,
+        preview_reason=None,
     )
 
     @staticmethod
     def _compile(
         config: DerivedColumnConfig,
-        table: Table,
+        schema: DataSchema,
     ) -> tuple[CompiledExpression, Column]:
-        if config.name in {column.name for column in table.data_schema.columns}:
-            raise BlockError(
-                "duplicate_column",
-                "A derived column cannot replace an existing column.",
-                field="name",
-            )
-
         try:
-            compiled = compile_expression(config.expression, table.data_schema)
+            compiled = compile_expression(config.expression, schema)
         except ExpressionError as exc:
             raise BlockError(
                 "invalid_expression",
@@ -389,29 +410,26 @@ class DerivedColumn(Block[DerivedColumnConfig]):
             nullable=compiled.nullable,
         )
 
-    def _prepare(
-        self,
-        config: dict[str, Any],
-        inputs: PortValues,
-        descriptor: BlockDescriptor,
-    ) -> tuple[DerivedColumnConfig, PortValues]:
-        parsed, checked = super()._prepare(config, inputs, descriptor)
-        self._compile(parsed, input_table(checked))
-        return parsed, checked
-
-    def _execute(
-        self,
-        config: DerivedColumnConfig,
-        inputs: PortValues,
-        context: BlockContext,
-    ) -> PortValues:
-        table = input_table(inputs)
-        compiled, column = self._compile(config, table)
+    @classmethod
+    def _apply(cls, config: DerivedColumnConfig, frame: Frame) -> Frame:
+        compiled, column = cls._compile(config, frame.data_schema)
+        existing_names = {item.name for item in frame.data_schema.columns}
+        columns = tuple(
+            column if item.name == config.name else item
+            for item in frame.data_schema.columns
+        )
+        if config.name not in existing_names:
+            columns = (*columns, column)
+        schema = DataSchema(
+            columns=columns,
+            allow_extra_columns=frame.data_schema.allow_extra_columns,
+        )
 
         try:
-            frame = to_frame(table)
             if compiled.overflow is not None:
-                overflow = frame.select(compiled.overflow.fill_null(False).any()).item()
+                overflow = frame.data.select(
+                    compiled.overflow.fill_null(False).any()
+                ).item()
                 if overflow:
                     raise BlockError(
                         "expression_overflow",
@@ -420,7 +438,9 @@ class DerivedColumn(Block[DerivedColumnConfig]):
                     )
 
             if compiled.invalid is not None:
-                invalid = frame.select(compiled.invalid.fill_null(False).any()).item()
+                invalid = frame.data.select(
+                    compiled.invalid.fill_null(False).any()
+                ).item()
                 if invalid:
                     raise BlockError(
                         "expression_evaluation_failed",
@@ -428,21 +448,15 @@ class DerivedColumn(Block[DerivedColumnConfig]):
                         field="expression",
                     )
 
-            frame = frame.with_columns(compiled.expression.alias(config.name))
-
+            data = frame.data.with_columns(compiled.expression.alias(config.name))
             if column.dtype == "number":
-                finite = frame[config.name].is_finite().fill_null(True).all()
+                finite = data[config.name].is_finite().fill_null(True).all()
                 if not finite:
                     raise BlockError(
                         "expression_evaluation_failed",
                         "Expression produced a non-finite number.",
                         field="expression",
                     )
-
-            schema = DataSchema(
-                columns=(*table.data_schema.columns, column),
-            )
-            result = from_frame(frame, schema)
         except BlockError:
             raise
         except Exception:
@@ -452,7 +466,66 @@ class DerivedColumn(Block[DerivedColumnConfig]):
                 field="expression",
             ) from None
 
-        return {"table": (result,)}
+        return Frame(data, schema)
+
+    def _prepare(
+        self,
+        config: dict[str, Any],
+        inputs: PortValues,
+        descriptor: BlockDescriptor,
+    ) -> tuple[DerivedColumnConfig, PortValues]:
+        parsed, checked = super()._prepare(config, inputs, descriptor)
+        self._compile(parsed, input_table(checked).data_schema)
+        return parsed, checked
+
+    def _prepare_frames(
+        self,
+        config: DerivedColumnConfig,
+        inputs: FrameValues,
+        descriptor: BlockDescriptor,
+    ) -> tuple[DerivedColumnConfig, FrameValues]:
+        self._compile(config, input_frame(inputs).data_schema)
+        return config, inputs
+
+    def _execute(
+        self,
+        config: DerivedColumnConfig,
+        inputs: PortValues,
+        context: BlockContext,
+    ) -> PortValues:
+        table = input_table(inputs)
+        result = self._apply(config, Frame(to_frame(table), table.data_schema))
+        table = from_frame(result.data, result.data_schema)
+        return {"table": (table,)}
+
+    def _execute_frames(
+        self,
+        config: DerivedColumnConfig,
+        inputs: FrameValues,
+        context: BlockContext,
+    ) -> FrameValues:
+        return {"table": (self._apply(config, input_frame(inputs)),)}
+
+    def _preview(
+        self,
+        config: DerivedColumnConfig,
+        inputs: PortValues,
+        context: BlockContext,
+        limits: PreviewLimits,
+    ) -> PortValues:
+        context.check_cancelled()
+        table = input_table(inputs)
+        output_width = len(table.data_schema.columns) + (
+            config.name not in {column.name for column in table.data_schema.columns}
+        )
+        count = min(limits.max_rows, limits.max_cells // output_width)
+        if count < 1:
+            raise BlockError(
+                "preview_limit", "The cell limit cannot hold one row of this schema."
+            )
+        sample = Frame(to_frame(table).head(count), table.data_schema)
+        result = self._apply(config, sample)
+        return {"table": (from_frame(result.data, result.data_schema),)}
 
 
 class SortColumn(BlockConfig):

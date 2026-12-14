@@ -7,9 +7,13 @@ import polars as pl
 import pytest
 
 from app.blocks.context import BlockContext
-from app.blocks.contracts import Column, DataSchema, Table
+from app.blocks.contracts import Column, DataSchema, PreviewLimits, Table
 from app.blocks.errors import BlockError
-from app.blocks.expressions import ExpressionError, compile_expression
+from app.blocks.expressions import (
+    ExpressionError,
+    compile_expression,
+    validate_expression_syntax,
+)
 from app.blocks.transforms import DerivedColumn
 
 
@@ -159,6 +163,23 @@ def test_non_finite_intermediate_is_rejected(
     assert error.value.failure.code == "expression_evaluation_failed"
 
 
+def test_invalid_date_cast_fails_with_structured_evaluation_error(tmp_path: Path):
+    source = Table(
+        data_schema=schema(),
+        rows=({"n": 5, "label": "not-a-date", "active": True},),
+    )
+
+    with pytest.raises(BlockError) as error:
+        DerivedColumn().run(
+            {"name": "year", "expression": 'year(col("label"))'},
+            {"table": (source,)},
+            BlockContext("invalid-date-test", "derived", workspace_root=tmp_path),
+        )
+
+    assert error.value.failure.code == "expression_evaluation_failed"
+    assert error.value.failure.field == "expression"
+
+
 def test_integer_overflow_inside_comparison_is_rejected(tmp_path: Path):
     source = Table(
         data_schema=DataSchema(
@@ -273,6 +294,25 @@ def test_unsafe_or_mistyped_expressions_are_rejected(source: str):
     assert error.value.position >= 1
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "unknown(1)",
+        'col("n").__class__',
+        'replace(col("label"), col("label"), "x")',
+        "sqrt()",
+        "col(name)",
+    ],
+)
+def test_syntax_validation_rejects_unsafe_or_incomplete_expressions(source: str):
+    with pytest.raises(ExpressionError):
+        validate_expression_syntax(source)
+
+
+def test_syntax_validation_accepts_safe_expression_without_column_types():
+    validate_expression_syntax('upper(trim(col("label"))) + "!"')
+
+
 def test_error_position_points_to_unknown_function():
     input_schema = schema()
 
@@ -310,6 +350,53 @@ def test_derived_column_appends_column_and_preserves_input(tmp_path: Path):
     assert [row["calculated"] for row in result.rows] == [4, 0]
     assert source.rows[0]["n"] == 2
     assert source.rows[1]["n"] is None
+
+
+def test_derived_column_replaces_existing_column_in_place(tmp_path: Path):
+    source = Table(
+        data_schema=schema(),
+        rows=(
+            {"n": 2, "label": "a", "active": True},
+            {"n": None, "label": "b", "active": False},
+        ),
+    )
+    result = DerivedColumn().run(
+        {"name": "n", "expression": 'upper(col("label"))'},
+        {"table": (source,)},
+        BlockContext("replace-expression-test", "derived", workspace_root=tmp_path),
+    )["table"][0]
+
+    assert isinstance(result, Table)
+    assert [column.name for column in result.data_schema.columns] == [
+        "n",
+        "label",
+        "active",
+    ]
+    assert result.data_schema.columns[0] == Column(name="n", dtype="string")
+    assert [row["n"] for row in result.rows] == ["A", "B"]
+    assert source.rows[0]["n"] == 2
+
+
+def test_derived_column_preview_is_bounded_and_infers_schema(tmp_path: Path):
+    source = Table(
+        data_schema=schema(),
+        rows=(
+            {"n": 2, "label": "a", "active": True},
+            {"n": None, "label": "b", "active": False},
+        ),
+    )
+    result = DerivedColumn().preview(
+        {"name": "result", "expression": 'col("n") + 1'},
+        {"table": (source,)},
+        BlockContext("expression-preview-test", "derived", workspace_root=tmp_path),
+        PreviewLimits(max_rows=2, max_cells=6),
+    )["table"][0]
+
+    assert isinstance(result, Table)
+    assert result.rows == ({"n": 2, "label": "a", "active": True, "result": 3},)
+    assert result.data_schema.columns[-1] == Column(
+        name="result", dtype="integer", nullable=True
+    )
 
 
 def test_derived_column_rejects_bad_expression_before_execution():

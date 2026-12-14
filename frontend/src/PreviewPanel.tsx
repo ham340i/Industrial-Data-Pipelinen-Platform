@@ -107,8 +107,9 @@ function Controls({
   return (
     <Stack spacing={2}>
       <Typography>
-        {block.name} · CSV, JSON and Parquet paths through Select Columns
-        support bounded preview. Other upstream blocks report their limitations.
+        {block.name} · CSV, JSON and Parquet paths through row-preserving
+        transforms support bounded preview. Other upstream blocks report their
+        limitations.
       </Typography>
       <PreviewFields controls={controls} />
       <PreviewSession

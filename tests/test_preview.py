@@ -17,7 +17,7 @@ from app.blocks.context import BlockContext
 from app.blocks.contracts import PreviewLimits, PreviewObservation, Table
 from app.blocks.errors import BlockError
 from app.blocks.files import CsvSource
-from app.blocks.transforms import SelectColumns
+from app.blocks.transforms import DerivedColumn, SelectColumns
 from app.config import settings
 from app.workspace_storage import pipeline_data_folder
 from app.metadata.models import Pipeline
@@ -138,6 +138,48 @@ def test_source_and_select_counts_schema_nulls_and_no_side_effects(
             assert session.scalar(select(func.count()).select_from(entity)) == (
                 1 if entity is PipelineRevision else 0
             )
+
+
+def test_derived_column_preview_runs_in_a_bounded_pipeline(
+    client: TestClient,
+    workspace: tuple[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    url, _ = workspace
+
+    def no_execution(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("Preview must not execute a block")
+
+    monkeypatch.setattr(DerivedColumn, "_execute", no_execution)
+    request = payload()
+    request["definition"]["nodes"].append(
+        node(
+            "derived",
+            "transform.derived_column",
+            {
+                "name": "length",
+                "expression": 'length(col("value"))',
+            },
+        )
+    )
+    request["definition"]["edges"].append(edge("csv", "derived"))
+    request["node_id"] = "derived"
+
+    response = preview_post(client, url, json=request)
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["rows"] == [
+        {"id": "1", "value": "10", "length": 2},
+        {"id": "2", "value": None, "length": None},
+    ]
+    assert result["data_schema"]["columns"][-1] == {
+        "name": "length",
+        "dtype": "integer",
+        "nullable": True,
+    }
+    assert result["evaluated_node_ids"] == ["csv", "derived"]
+    assert result["sample_row_count"] == 2
 
 
 @pytest.mark.parametrize(

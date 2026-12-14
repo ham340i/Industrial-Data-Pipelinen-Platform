@@ -1,7 +1,7 @@
 # ADR-0006: Safe derived-column expressions
 
-- Status: Proposed
-- Issue: #138
+- Status: Accepted
+- Issues: #138, #124
 - Date: 2026-11-25
 
 ## Context
@@ -46,14 +46,18 @@ types; boolean values support equality comparisons only. Null comparisons use
 `is_null()` or `is_not_null()`. Type and syntax errors include a 1-based
 character position in the expression.
 
-The compiler rejects unknown names and functions, attribute access, indexing,
-keyword arguments, and every syntax-tree node outside the documented grammar.
-Input length, syntax-tree node count, and nesting depth are bounded.
+The safe grammar, allowed functions, function arities, input length, syntax-tree
+node count, and nesting depth are checked while the expression is edited. The
+compiler additionally rejects unknown columns and type mismatches against the
+actual input schema before execution or preview. Errors identify a 1-based
+character position.
 
-A derived-column transform appends one new column and rejects a name that
-already exists. It validates the expression against the input schema before
-execution. Runtime evaluation uses only the compiled Polars expression and
-returns a structured error if evaluation fails.
+A derived-column transform appends a new name or replaces an existing column
+in place. Its output schema records the inferred type and nullability. Runtime
+evaluation is frame-native and preview processes only the bounded input sample.
+Integer overflow, division by zero/non-finite results and invalid date casts fail
+with a structured error; they are not silently converted to null. Null input
+values continue to propagate according to the expression's inferred nullability.
 
 ## Alternatives considered
 
@@ -65,6 +69,8 @@ returns a structured error if evaluation fails.
   shared schema, serialization, and source/sink contracts beyond this issue.
 - **A third-party expression parser:** deferred to avoid adding a dependency for
   the intentionally small initial grammar.
+- **Converting invalid results to null:** rejected for this block because it
+  could conceal bad process measurements; execution errors remain explicit.
 
 ## Consequences
 

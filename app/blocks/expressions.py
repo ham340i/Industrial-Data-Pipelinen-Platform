@@ -47,6 +47,28 @@ _ALLOWED_FUNCTIONS = {
 _NULL_FUNCTIONS = {"is_null", "is_not_null"}
 _STRING_UNARY_FUNCTIONS = {"lower", "upper", "trim", "length", "year", "month", "day"}
 _STRING_MATCH_FUNCTIONS = {"contains", "starts_with", "ends_with"}
+_FIXED_ARITY = {
+    "abs": 1,
+    "ceil": 1,
+    "contains": 2,
+    "date_diff": 2,
+    "day": 1,
+    "ends_with": 2,
+    "floor": 1,
+    "is_not_null": 1,
+    "is_null": 1,
+    "length": 1,
+    "log": 1,
+    "lower": 1,
+    "month": 1,
+    "replace": 3,
+    "round": 1,
+    "sqrt": 1,
+    "starts_with": 2,
+    "trim": 1,
+    "upper": 1,
+    "year": 1,
+}
 
 
 class ExpressionError(ValueError):
@@ -90,6 +112,137 @@ def _syntax_position(source: str, line: int, character_column: int) -> int:
     lines = source.splitlines(keepends=True)
     preceding = sum(len(part) for part in lines[: line - 1])
     return preceding + max(character_column, 1)
+
+
+class _SyntaxChecker:
+    """Validate the safe expression grammar without needing an input schema."""
+
+    def __init__(self, source: str) -> None:
+        self.source = source
+        self.node_count = 0
+
+    def fail(self, node: ast.AST, reason: str) -> NoReturn:
+        line = getattr(node, "lineno", 1)
+        byte_column = getattr(node, "col_offset", 0)
+        if not isinstance(line, int) or not isinstance(byte_column, int):
+            line, byte_column = 1, 0
+        raise ExpressionError(
+            _character_position(self.source, line, byte_column), reason
+        )
+
+    def check(self, node: ast.AST, depth: int = 0) -> None:
+        self.node_count += 1
+        if self.node_count > _MAX_NODES:
+            self.fail(node, "Expression is too complex.")
+        if depth > _MAX_DEPTH:
+            self.fail(node, "Expression is nested too deeply.")
+
+        if isinstance(node, ast.Constant):
+            if type(node.value) not in (str, int, float, bool, type(None)):
+                self.fail(
+                    node,
+                    "Only string, numeric, boolean, and null literals are allowed.",
+                )
+            if type(node.value) is float and not math.isfinite(node.value):
+                self.fail(node, "Number literal must be finite.")
+            if type(node.value) is int and node.value > _MAX_INT:
+                self.fail(node, "Integer literal is outside the supported range.")
+            return
+        if isinstance(node, ast.Name):
+            self.fail(node, 'Column references must use col("column name").')
+        if isinstance(node, ast.UnaryOp):
+            if not isinstance(node.op, (ast.UAdd, ast.USub, ast.Not)):
+                self.fail(node, "Unary operator is not allowed.")
+            if (
+                isinstance(node.op, ast.USub)
+                and isinstance(node.operand, ast.Constant)
+                and type(node.operand.value) is int
+                and node.operand.value == 2**63
+            ):
+                return
+            self.check(node.operand, depth + 1)
+            return
+        if isinstance(node, ast.BinOp):
+            if not isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod)):
+                self.fail(node, "Arithmetic operator is not allowed.")
+            self.check(node.left, depth + 1)
+            self.check(node.right, depth + 1)
+            return
+        if isinstance(node, ast.BoolOp):
+            if not isinstance(node.op, (ast.And, ast.Or)):
+                self.fail(node, "Boolean operator is not allowed.")
+            for value in node.values:
+                self.check(value, depth + 1)
+            return
+        if isinstance(node, ast.Compare):
+            if not all(
+                isinstance(
+                    operation,
+                    (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE),
+                )
+                for operation in node.ops
+            ):
+                self.fail(node, "Comparison operator is not allowed.")
+            self.check(node.left, depth + 1)
+            for value in node.comparators:
+                self.check(value, depth + 1)
+            return
+        if isinstance(node, ast.Call):
+            if not isinstance(node.func, ast.Name):
+                self.fail(node, "Only whitelisted function calls are allowed.")
+            name = node.func.id
+            if name != "col" and name not in _ALLOWED_FUNCTIONS:
+                self.fail(node.func, "Unknown function.")
+            if node.keywords:
+                self.fail(node, "Function keyword arguments are not allowed.")
+            if name == "col" and (
+                len(node.args) != 1
+                or not isinstance(node.args[0], ast.Constant)
+                or not isinstance(node.args[0].value, str)
+            ):
+                self.fail(node, _COLUMN_FUNCTION_ERROR)
+            if name == "replace":
+                if len(node.args) != 3:
+                    self.fail(node, "replace() expects 3 argument(s).")
+                if not isinstance(node.args[1], ast.Constant) or not isinstance(
+                    node.args[1].value, str
+                ):
+                    self.fail(
+                        node.args[1], "replace() pattern must be a string literal."
+                    )
+            if name == "coalesce" and len(node.args) < 2:
+                self.fail(node, "coalesce() requires at least two arguments.")
+            if name == "concat" and not node.args:
+                self.fail(node, "concat() requires at least one argument.")
+            expected = _FIXED_ARITY.get(name)
+            if expected is not None and len(node.args) != expected:
+                self.fail(node, f"{name}() expects {expected} argument(s).")
+            for argument in node.args:
+                self.check(argument, depth + 1)
+            return
+
+        self.fail(node, "Expression construct is not allowed.")
+
+
+def _parse_expression(source: str) -> ast.expr:
+    if len(source) > _MAX_LENGTH:
+        raise ExpressionError(_MAX_LENGTH + 1, "Expression is too long.")
+    try:
+        return ast.parse(source, mode="eval").body
+    except SyntaxError as exc:
+        line = exc.lineno or 1
+        character_column = exc.offset or 1
+        raise ExpressionError(
+            _syntax_position(source, line, character_column),
+            "Invalid expression syntax.",
+        ) from None
+    except (ValueError, RecursionError):
+        raise ExpressionError(1, "Invalid expression syntax.") from None
+
+
+def validate_expression_syntax(source: str) -> None:
+    """Validate expression grammar and safety without a column schema."""
+    _SyntaxChecker(source).check(_parse_expression(source))
 
 
 def _combined_invalid(
@@ -857,23 +1010,10 @@ class _Compiler:
 
 def compile_expression(source: str, schema: DataSchema) -> CompiledExpression:
     """Parse, type check, and compile an expression without evaluating data."""
-    if len(source) > _MAX_LENGTH:
-        raise ExpressionError(_MAX_LENGTH + 1, "Expression is too long.")
-
-    try:
-        tree = ast.parse(source, mode="eval")
-    except SyntaxError as exc:
-        line = exc.lineno or 1
-        character_column = exc.offset or 1
-        raise ExpressionError(
-            _syntax_position(source, line, character_column),
-            "Invalid expression syntax.",
-        ) from None
-    except (ValueError, RecursionError):
-        raise ExpressionError(1, "Invalid expression syntax.") from None
-
+    tree = _parse_expression(source)
+    _SyntaxChecker(source).check(tree)
     compiler = _Compiler(source, schema)
-    result = compiler.compile(tree.body)
+    result = compiler.compile(tree)
     if result.dtype is None:
         raise ExpressionError(1, "Expression result type cannot be inferred.")
 
