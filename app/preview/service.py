@@ -42,6 +42,7 @@ SOURCE_POLICIES = {
 SUPPORTED = frozenset(SOURCE_POLICIES) | frozenset(
     {
         ("transform.select", "1.0.0"),
+        ("transform.derived_column", "1.0.0"),
         ("synthetic.add_constant", "1.0.0"),
     }
 )
@@ -70,6 +71,11 @@ SAFE_BLOCK_ERRORS = {
     "invalid_inputs": "The sampled input does not match this block's port schema.",
     "invalid_outputs": "The block returned an invalid preview schema or sample.",
     "invalid_config": "The block configuration is invalid.",
+    "invalid_expression": "The expression is invalid for the input schema.",
+    "expression_overflow": "An integer expression result exceeds the supported range.",
+    "expression_evaluation_failed": (
+        "The expression could not be evaluated for the sampled values."
+    ),
     "unsupported_value": "A sampled value exceeds the supported scalar range.",
     "resource_unavailable": "The project's resource binding does not provide a file.",
 }

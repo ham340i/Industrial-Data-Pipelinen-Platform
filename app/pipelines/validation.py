@@ -1,3 +1,4 @@
+# AI contribution: below 50% AI-generated
 """Static execution-readiness diagnostics for a pipeline graph (#21).
 
 This is the one rule set for "can this definition run?": the API returns every
@@ -366,6 +367,8 @@ def _config_diagnostics(
             code, message = "missing_config", f"Enter a value for {label}."
         elif error_type == "extra_forbidden":
             code, message = "unknown_config", f"Remove the unsupported setting {label}."
+        elif error_type == "expression_syntax":
+            code, message = "invalid_config", error["msg"]
         else:
             code, message = _config_constraint_diagnostic(
                 block, config, location, label, error_type

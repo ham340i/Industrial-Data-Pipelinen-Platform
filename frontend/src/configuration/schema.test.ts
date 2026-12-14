@@ -81,6 +81,22 @@ describe("bounded public configuration schema", () => {
       { field: "resource_ref", message: "This field is required." },
     ]);
   });
+  it("preserves the expression format for a multiline editor control", () => {
+    const [expression] = fieldsFromSchema({
+      type: "object",
+      additionalProperties: false,
+      required: ["expression"],
+      properties: {
+        expression: {
+          type: "string",
+          format: "expression",
+          minLength: 1,
+          maxLength: 2048,
+        },
+      },
+    });
+    expect(expression.format).toBe("expression");
+  });
   it("checks integer, range, length, enum, nullable and typed list constraints", () => {
     const fields = fieldsFromSchema(schema);
     expect(

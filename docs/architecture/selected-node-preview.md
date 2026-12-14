@@ -1,6 +1,6 @@
 # Bounded selected-node preview (#26)
 
-The builder previews unsaved CSV, JSON and Parquet Source output and a linear path of Select Columns transforms. It displays schema, sampled rows, sample-scoped null counts, inspected-row counts and the provenance of full counts. CSV/JSON full counts remain unknown until input completion is observed; Parquet counts come from file metadata. Preview is an explicit user action, separate from normal execution and persistence. SQL/SQLite preview and catalog integration are excluded from this extension by user direction; existing standalone SQL code is unchanged.
+The builder previews unsaved CSV, JSON and Parquet Source output and a linear path of Select Columns and Derived Column transforms. It displays schema, sampled rows, sample-scoped null counts, inspected-row counts and the provenance of full counts. CSV/JSON full counts remain unknown until input completion is observed; Parquet counts come from file metadata. Preview is an explicit user action, separate from normal execution and persistence. SQL/SQLite preview and catalog integration are excluded from this extension by user direction; existing standalone SQL code is unchanged.
 
 ## Supported scope
 
@@ -10,6 +10,7 @@ The builder previews unsaved CSV, JSON and Parquet Source output and a linear pa
 | JSON Source 1.0.0 | Incrementally reads a bounded prefix of a JSON array of flat records. Uses a configured schema or explicitly sample-derived types. |
 | Parquet Source 1.0.0 | Reads bounded batches after footer and declared row-group decoding checks. File metadata supplies schema and full row count. |
 | Select Columns 1.0.0 | Projects a bounded upstream table, preserving row order, types, nullability and count provenance. A single supported file source path is required. |
+| Derived Column 1.0.0 | Evaluates the expression over the bounded sample, appending or replacing a column while preserving row order and source count provenance. |
 | Synthetic Add Constant 1.0.0 | Retains its SDK preview and reviewed row-preserving policy for compatibility. Its strict input port still applies; no invented input or relaxed schema compatibility. Hidden from new authoring choices. |
 | Other transforms, quality gates, sources, triggers and sinks | Unsupported with a public reason. Preview never invokes their execution paths, timers, quality side effects or output publication. |
 
@@ -105,6 +106,6 @@ SDK failures use an allowlist of public reasons. API failures carry stable code,
 ## Implementation and verification
 
 - Service, contracts and admission: `app/preview/`; API wiring: `app/main.py`; workspace configuration: `app/config.py`.
-- SDK observation callback: `PreviewObservation` and `BlockContext.observe_preview`, scoped to one request; CSV reader: `app/blocks/preview_policy.py` and `csv_preview.py`; JSON reader: `json_preview.py`; Parquet reader and shared preview checks: `file_preview.py`, with decode-size checks in `parquet_decode.py`; projection: `transforms.py`.
+- SDK observation callback: `PreviewObservation` and `BlockContext.observe_preview`, scoped to one request; CSV reader: `app/blocks/preview_policy.py` and `csv_preview.py`; JSON reader: `json_preview.py`; Parquet reader and shared preview checks: `file_preview.py`, with decode-size checks in `parquet_decode.py`; projection and derived-column evaluation: `transforms.py`.
 - Client/panel: `frontend/src/api/preview.ts`, `frontend/src/state/preview.ts`, `frontend/src/PreviewPanel.tsx`, `Builder.tsx` and capability metadata parsing.
 - Regression evidence: [issue #26 verification](../testing/issue-26-preview.md). Broader workflow integration, error UX and performance work (#31/#33/#35) can extend this contract without interpreting sampled counts as full counts.

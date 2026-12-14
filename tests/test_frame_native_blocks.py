@@ -28,7 +28,14 @@ from app.blocks.frames import Frame, FrameValues, to_frames, to_tables
 from app.blocks.registry import BlockRegistry
 from app.blocks.quality import NullCheck
 from app.blocks.relational import Aggregate, Join
-from app.blocks.transforms import Cast, Filter, RenameColumns, SelectColumns, Sort
+from app.blocks.transforms import (
+    Cast,
+    DerivedColumn,
+    Filter,
+    RenameColumns,
+    SelectColumns,
+    Sort,
+)
 from app.execution import Executor
 from app.pipelines.models import Edge, Node, PipelineDefinition, PortReference
 
@@ -84,6 +91,8 @@ CASES = [
     (Cast(), {"column": "id", "dtype": "string"}),
     (Cast(), {"column": "reading", "dtype": "integer", "on_error": "null"}),
     (Cast(), {"column": "ok", "dtype": "integer"}),
+    (DerivedColumn(), {"name": "scaled", "expression": 'col("reading") * 2'}),
+    (DerivedColumn(), {"name": "id", "expression": 'col("reading") * 2'}),
     (Sort(), {"columns": [{"column": "reading"}]}),
     (
         Sort(),
@@ -156,6 +165,11 @@ def test_known_outputs():
             Filter(),
             {"column": "ok", "operator": "lt", "value_text": "true"},
             "invalid_filter",
+        ),
+        (
+            DerivedColumn(),
+            {"name": "result", "expression": 'col("missing") + 1'},
+            "invalid_expression",
         ),
         (SelectColumns(), {"columns": []}, "invalid_config"),
         (Cast(), {"column": "name", "dtype": "integer"}, "cast_failed"),
@@ -332,6 +346,12 @@ def chain() -> PipelineDefinition:
             block_version="1.0.0",
             config={"column": "value", "operator": "ge", "value_text": "0"},
         ),
+        Node(
+            id="derived",
+            block_id="transform.derived_column",
+            block_version="1.0.0",
+            config={"name": "scaled", "expression": 'col("value") * 2'},
+        ),
     ]
     names = [n.id for n in nodes]
     edges = [
@@ -349,7 +369,13 @@ def test_executor_skips_table_conversion_between_frame_native_nodes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
     registry = BlockRegistry()
-    for block in (Readings(), SelectColumns(), RenameColumns(), Filter()):
+    for block in (
+        Readings(),
+        SelectColumns(),
+        RenameColumns(),
+        Filter(),
+        DerivedColumn(),
+    ):
         registry.register(block)
     conversions: list[int] = []
     original = Frame.to_table
@@ -362,11 +388,11 @@ def test_executor_skips_table_conversion_between_frame_native_nodes(
     result = Executor(registry).execute(chain(), workspace_root=tmp_path)
     assert result.failures == {}
     assert conversions == []
-    output = result.outputs["filter"]["table"][0]
+    output = result.outputs["derived"]["table"][0]
     assert isinstance(output, Frame)
     assert output.data.to_dicts() == [
-        {"id": 1, "value": 12.5},
-        {"id": 4, "value": 0.0},
+        {"id": 1, "value": 12.5, "scaled": 25.0},
+        {"id": 4, "value": 0.0, "scaled": 0.0},
     ]
 
 

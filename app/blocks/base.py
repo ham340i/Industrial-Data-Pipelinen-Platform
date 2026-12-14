@@ -107,6 +107,15 @@ class Block[ConfigT: BlockConfig](ABC):
             descriptor.inputs, inputs, "invalid_inputs"
         )
 
+    def _prepare_frames(
+        self,
+        config: ConfigT,
+        inputs: FrameValues,
+        descriptor: BlockDescriptor,
+    ) -> tuple[ConfigT, FrameValues]:
+        """Validate frame-dependent configuration before recording execution."""
+        return config, inputs
+
     def _check_ports(
         self, ports: tuple[Port, ...], values: PortValues, code: str
     ) -> PortValues:
@@ -245,6 +254,7 @@ class Block[ConfigT: BlockConfig](ABC):
             checked = self._check_frame_ports(
                 descriptor.inputs, inputs, "invalid_inputs"
             )
+            parsed, checked = self._prepare_frames(parsed, checked, descriptor)
             self._event(context, "started", descriptor)
             outputs = self._check_frame_ports(
                 descriptor.outputs,

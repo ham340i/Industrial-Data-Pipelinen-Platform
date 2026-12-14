@@ -49,6 +49,13 @@ def test_catalog_matches_registered_public_contract(client: TestClient):
         block["supports_preview"] and block["preview_reason"] is None
         for block in sources
     )
+    derived = next(
+        block for block in blocks if block["block_id"] == "transform.derived_column"
+    )
+    assert derived["supports_preview"] and derived["preview_reason"] is None
+    assert derived["config_schema"]["properties"]["expression"]["format"] == (
+        "expression"
+    )
 
 
 def test_hidden_example_still_validates_executes_and_previews():

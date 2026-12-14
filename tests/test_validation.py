@@ -444,6 +444,30 @@ def test_api_uses_the_production_catalog_by_default(client: TestClient):
     ]
 
 
+def test_api_reports_derived_expression_syntax_while_editing(client: TestClient):
+    definition = {
+        "schema_version": 1,
+        "nodes": [
+            {
+                "id": "derived",
+                "block_id": "transform.derived_column",
+                "block_version": "1.0.0",
+                "config": {"name": "result", "expression": "unknown(1)"},
+            }
+        ],
+        "edges": [],
+    }
+
+    response = client.post(URL, json={"definition": definition})
+
+    assert response.status_code == 200
+    diagnostic = next(
+        item for item in response.json()["diagnostics"] if item["field"] == "expression"
+    )
+    assert diagnostic["code"] == "invalid_config"
+    assert diagnostic["message"] == "Unknown function. (character 1)"
+
+
 @pytest.mark.parametrize(
     "payload",
     [

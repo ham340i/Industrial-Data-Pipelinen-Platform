@@ -152,6 +152,52 @@ it("shows only this node's backend field diagnostics and focuses the requested f
   expect(amount()).toHaveFocus();
 });
 
+it("shows live expression diagnostics in a multiline field", async () => {
+  server.use(
+    http.get(url, () =>
+      HttpResponse.json(
+        blocks({
+          type: "object",
+          additionalProperties: false,
+          required: ["name", "expression"],
+          properties: {
+            name: {
+              type: "string",
+              title: "Output column",
+              minLength: 1,
+              maxLength: 128,
+            },
+            expression: {
+              type: "string",
+              title: "Expression",
+              format: "expression",
+              minLength: 1,
+              maxLength: 2048,
+            },
+          },
+        }),
+      ),
+    ),
+  );
+  seed({ name: "result", expression: "unknown(1)" });
+  mount([
+    {
+      code: "invalid_config",
+      message: "Unknown function. (character 1)",
+      node_id: "first",
+      edge_id: null,
+      port: null,
+      field: "expression",
+    },
+  ]);
+
+  const expression = await screen.findByRole("textbox", { name: "Expression" });
+
+  expect(expression.tagName).toBe("TEXTAREA");
+  expect(expression).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByText("Unknown function. (character 1)")).toBeVisible();
+});
+
 it("focuses the invalid configuration control for a block-level problem", async () => {
   server.use(
     http.get(url, () =>

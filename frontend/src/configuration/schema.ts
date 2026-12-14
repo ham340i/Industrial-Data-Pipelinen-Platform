@@ -7,6 +7,7 @@ export interface ConfigField {
   name: string;
   label: string;
   description?: string;
+  format?: string;
   type: "string" | "integer" | "number" | "boolean" | "array" | "object";
   nullable: boolean;
   required: boolean;
@@ -82,6 +83,7 @@ export function assertPublic(
 
 const allowed = new Set([
   "type",
+  "format",
   "title",
   "description",
   "default",
@@ -134,6 +136,8 @@ function nullableFieldSchema(input: Schema, choices: unknown[]) {
 function validateFieldType(schema: Schema) {
   if (Object.keys(schema).some((key) => !allowed.has(key)))
     throw new Error("This field uses an unsupported schema rule.");
+  if (schema.format !== undefined && typeof schema.format !== "string")
+    throw new Error("A field format is invalid.");
   if (
     !["string", "integer", "number", "boolean", "array", "object"].includes(
       String(schema.type),
@@ -297,6 +301,7 @@ export function fieldsFromSchema(input: unknown): ConfigField[] {
       label: typeof schema.title === "string" ? schema.title : name,
       description:
         typeof schema.description === "string" ? schema.description : undefined,
+      format: typeof schema.format === "string" ? schema.format : undefined,
       type: schema.type as ConfigField["type"],
       nullable,
       required: Array.isArray(input.required) && input.required.includes(name),
