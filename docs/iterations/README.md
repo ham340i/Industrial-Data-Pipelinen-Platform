@@ -39,8 +39,9 @@ Each directory contains README, demo, retrospective and testing evidence templat
 - Iteration 5 actual local work: [frontend control refactoring (#143)](iteration-5/README.md).
 This records implementation and verification, with external review and acceptance
 still pending.
-- Iteration 6 column quality rules [design](../architecture/column-quality-rules.md)
-  and [contribution record](../individual-contributions/Al-Yousef-iteration-6.md).
+- [Iteration 6](iteration-6/README.md) records the column quality rules
+  [design](../architecture/column-quality-rules.md), merged implementation and
+  [contribution record](../individual-contributions/Al-Yousef-iteration-6.md).
 
 ## Completion tags
 
